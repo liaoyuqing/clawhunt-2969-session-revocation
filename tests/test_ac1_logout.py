@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+from sqlalchemy import select
+
+from app.models import AuthEvent, AuthSession
+from app.redis_store import get_store
+from app.security import decode_token
+from app.services.revocation import revoked_jti_key
+from helpers import ADMIN_EMAIL, auth, login, record
+
+
+def test_logout_revokes_access_token_immediately(client, seeded, db):
+    resp = login(client, ADMIN_EMAIL, ip="10.20.30.5", ua="AC1-Device")
+    record("AC1", "login", status=resp.status_code)
+    assert resp.status_code == 200, resp.text
+    payload = resp.json()
+
+    me = client.get("/api/iam/me", headers=auth(payload["access_token"]))
+    body = me.json()
+    record("AC1", "me_before_logout", status=me.status_code, email=body.get("email"))
+    assert me.status_code == 200, me.text
+    assert body["email"] == ADMIN_EMAIL
+
+    logout = client.post("/api/iam/auth/logout", headers=auth(payload["access_token"]))
+    record("AC1", "logout", status=logout.status_code, body=logout.json())
+    assert logout.status_code == 200, logout.text
+
+    again = client.get("/api/iam/me", headers=auth(payload["access_token"]))
+    denied = again.json()
+    record(
+        "AC1",
+        "me_after_logout_same_token",
+        status=again.status_code,
+        code=denied.get("code"),
+        pass_=again.status_code == 401 and denied.get("code") == "SESSION_REVOKED",
+    )
+    assert again.status_code == 401
+    assert denied["code"] == "SESSION_REVOKED"
+
+    claims = decode_token(payload["access_token"], "access")
+    blacklisted = get_store().exists(revoked_jti_key(claims["jti"]))
+    session = db.get(AuthSession, payload["session_id"])
+    db.refresh(session)
+    event = db.scalars(
+        select(AuthEvent).where(
+            AuthEvent.session_id == payload["session_id"],
+            AuthEvent.event_type == "session_revoked",
+        )
+    ).first()
+    record(
+        "AC1",
+        "db_state",
+        jti_blacklisted=blacklisted,
+        revoked_at=session.revoked_at is not None,
+        revoke_reason=session.revoke_reason,
+        event_reason=event.reason_code if event else None,
+    )
+    assert blacklisted is True
+    assert session.revoked_at is not None
+    assert session.revoke_reason == "logout"
+    assert event is not None and event.reason_code == "logout"

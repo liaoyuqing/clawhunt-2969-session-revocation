@@ -1,0 +1,30 @@
+$ python -m pytest -q -s tests
+
+CASE {"ac": "AC1", "case": "login", "status": 200}
+CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "067442d3-7a2f-4654-b15f-fd0b8da98f44"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
+CASE {"ac": "AC1", "case": "db_state", "event_reason": "logout", "jti_blacklisted": true, "revoke_reason": "logout", "revoked_at": true}
+.CASE {"ac": "AC2", "case": "staff_sessions_created", "count": 3}
+CASE {"ac": "AC2", "case": "staff_calls_force_logout", "code": "PERMISSION_DENIED", "status": 403}
+CASE {"ac": "AC2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "508a3fa3-0faf-4ae9-b732-fe00dfd4c136"}, "case": "admin_force_logout", "status": 200}
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "session_id": "a1d48268-4fd9-4327-84fd-ee7b74f59895", "status": 401}
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "session_id": "d1943df6-ed84-400c-b5c0-e77d5bb8d0c2", "status": 401}
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "session_id": "a6c6c7ac-e030-4d93-a5bd-bd05f5753e4d", "status": 401}
+CASE {"ac": "AC2", "case": "old_access_after_force_logout", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC2", "case": "db_sessions_revoked", "revoked_sessions": 3, "token_version": 2, "total_sessions": 3}
+.CASE {"ac": "AC3", "case": "me_before_role_change", "roles": ["staff"], "status": 200}
+CASE {"ac": "AC3", "body": {"role_version": 2, "roles": ["admin"], "sessions_revoked": 0, "user_id": "3757a63d-be2d-4eee-b32d-f691192c9870"}, "case": "role_change", "status": 200}
+CASE {"ac": "AC3", "case": "old_access_rejected", "code": "ROLE_VERSION_MISMATCH", "status": 401}
+CASE {"ac": "AC3", "case": "refresh_without_login", "status": 200}
+CASE {"ac": "AC3", "case": "new_access_claims", "role_version": 2, "roles": ["admin"], "session_id": "fecae5a6-5316-42b7-8f9e-45be326a125b"}
+CASE {"ac": "AC3", "case": "me_after_refresh", "roles": ["admin"], "status": 200}
+CASE {"ac": "AC3", "case": "session_still_active", "login_calls_after_change": 0, "revoked_at": "None"}
+.CASE {"ac": "AC4", "case": "sessions_list", "masked_ips": ["10.20.30.x", "2001:db8:abcd::x"], "status": 200, "total": 3}
+CASE {"ac": "AC4", "case": "raw_values_absent", "ipv4_full": false, "ipv6_fourth_segment": false, "mapped_full": false}
+.CASE {"ac": "AC5", "case": "expired_access_token", "code": "TOKEN_EXPIRED", "status": 401}
+CASE {"ac": "AC5", "case": "revoked_access_token", "code": "SESSION_REVOKED", "codes_distinct": true, "status": 401}
+.
+5 passed in 1.18s
+
+EXIT=0

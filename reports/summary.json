@@ -1,0 +1,30 @@
+{"ac": "ac1", "case": "login", "evidence": "reports/ac1-logout.log", "status": 200}
+{"ac": "ac1", "case": "me_before_logout", "email": "admin@example.com", "evidence": "reports/ac1-logout.log", "status": 200}
+{"ac": "ac1", "body": {"reason": "logout", "revoked": true, "session_id": "0b3afde6-db23-4d2f-b75f-8e0f54285c12"}, "case": "logout", "evidence": "reports/ac1-logout.log", "status": 200}
+{"ac": "ac1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "evidence": "reports/ac1-logout.log", "pass_": true, "status": 401}
+{"ac": "ac1", "case": "db_state", "event_reason": "logout", "evidence": "reports/ac1-logout.log", "jti_blacklisted": true, "revoke_reason": "logout", "revoked_at": true}
+{"ac": "ac1", "case": "ac_result", "cases": 5, "evidence": "reports/ac1-logout.log", "exit_code": 0, "passed": true}
+{"ac": "ac2", "case": "staff_sessions_created", "count": 3, "evidence": "reports/ac2-force-logout.log"}
+{"ac": "ac2", "case": "staff_calls_force_logout", "code": "PERMISSION_DENIED", "evidence": "reports/ac2-force-logout.log", "status": 403}
+{"ac": "ac2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "123bb8c3-a811-4720-8610-c8932ecaa980"}, "case": "admin_force_logout", "evidence": "reports/ac2-force-logout.log", "status": 200}
+{"ac": "ac2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "d6c6c960-cf3a-4fd0-81c8-b28a2a42dc7e", "status": 401}
+{"ac": "ac2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "57542a01-834b-4a61-8426-521c9924f4dc", "status": 401}
+{"ac": "ac2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "ebc8b34b-6a64-4289-b504-3b46b3e390bd", "status": 401}
+{"ac": "ac2", "case": "old_access_after_force_logout", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "status": 401}
+{"ac": "ac2", "case": "db_sessions_revoked", "evidence": "reports/ac2-force-logout.log", "revoked_sessions": 3, "token_version": 2, "total_sessions": 3}
+{"ac": "ac2", "case": "ac_result", "cases": 8, "evidence": "reports/ac2-force-logout.log", "exit_code": 0, "passed": true}
+{"ac": "ac3", "case": "me_before_role_change", "evidence": "reports/ac3-role-change.log", "roles": ["staff"], "status": 200}
+{"ac": "ac3", "body": {"role_version": 2, "roles": ["admin"], "sessions_revoked": 0, "user_id": "90cc8c14-82c3-4038-94a7-0e1edf715086"}, "case": "role_change", "evidence": "reports/ac3-role-change.log", "status": 200}
+{"ac": "ac3", "case": "old_access_rejected", "code": "ROLE_VERSION_MISMATCH", "evidence": "reports/ac3-role-change.log", "status": 401}
+{"ac": "ac3", "case": "refresh_without_login", "evidence": "reports/ac3-role-change.log", "status": 200}
+{"ac": "ac3", "case": "new_access_claims", "evidence": "reports/ac3-role-change.log", "role_version": 2, "roles": ["admin"], "session_id": "0ff25b53-a826-4a56-bd6a-30d9c9a6aec2"}
+{"ac": "ac3", "case": "me_after_refresh", "evidence": "reports/ac3-role-change.log", "roles": ["admin"], "status": 200}
+{"ac": "ac3", "case": "session_still_active", "evidence": "reports/ac3-role-change.log", "login_calls_after_change": 0, "revoked_at": "None"}
+{"ac": "ac3", "case": "ac_result", "cases": 7, "evidence": "reports/ac3-role-change.log", "exit_code": 0, "passed": true}
+{"ac": "ac4", "case": "sessions_list", "evidence": "reports/ac4-ip-masking.log", "masked_ips": ["10.20.30.x", "2001:db8:abcd::x"], "status": 200, "total": 3}
+{"ac": "ac4", "case": "raw_values_absent", "evidence": "reports/ac4-ip-masking.log", "ipv4_full": false, "ipv6_fourth_segment": false, "mapped_full": false}
+{"ac": "ac4", "case": "ac_result", "cases": 2, "evidence": "reports/ac4-ip-masking.log", "exit_code": 0, "passed": true}
+{"ac": "ac5", "case": "expired_access_token", "code": "TOKEN_EXPIRED", "evidence": "reports/ac5-token-expiry.log", "status": 401}
+{"ac": "ac5", "case": "revoked_access_token", "code": "SESSION_REVOKED", "codes_distinct": true, "evidence": "reports/ac5-token-expiry.log", "status": 401}
+{"ac": "ac5", "case": "ac_result", "cases": 2, "evidence": "reports/ac5-token-expiry.log", "exit_code": 0, "passed": true}
+{"ac": "all", "case": "pytest_full", "evidence": "reports/pytest-full.log", "exit_code": 0, "passed": true}
