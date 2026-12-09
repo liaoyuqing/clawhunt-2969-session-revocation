@@ -1,0 +1,135 @@
+# 会员空间平台 · 会话吊销与令牌失效（S2-IAM-010）
+
+面向商务会员空间平台的 IAM 会话服务：短期访问令牌、长期刷新令牌、登出、强制下线、角色变更后的令牌失效、会话列表 IP 脱敏。技术栈 Python 3.11 / FastAPI / SQLAlchemy 2 / Alembic，PostgreSQL 16 语义，测试可在 SQLite 上跑通。
+
+仓库中的组织名、姓名、邮箱、内网 IP 全部为虚构样例；不包含任何客户名称或真实个人信息。
+
+## 能力
+
+- 登录签发 access token（JWT HS256，默认 300 秒）与 refresh token（默认 14 天），refresh 与 `auth_sessions` 行绑定（只存 SHA-256 摘要）。
+- 登出：当前 session 写入 `revoked_at/revoke_reason=logout`，当前 access token 的 `jti` 写入 Redis 黑名单（TTL = 令牌剩余有效期），旧 token 立即 401。
+- 强制下线：管理端接口吊销该员工全部 session 并递增 `users.token_version`，全部 refresh 一律 401。
+- 角色变更：只递增 `users.role_version`、不吊销 session；旧 access token 因角色快照版本不符被拒，refresh 正常换发含新角色的 access token，无需重新登录。
+- 改密 / 重置密码：吊销全部 session 并递增 `token_version`（必须重新登录）。
+- 会话列表：只回显 IP 前三段，IPv4 为 `10.20.30.x`，IPv6 为 `2001:db8:abcd::x`，IPv4-mapped IPv6 按 IPv4 处理。
+- 受保护接口统一走 `app/deps.py:get_auth`：签名与过期 → jti 黑名单 → session 状态（Redis 缓存 60 秒）→ 用户状态 → 角色快照版本 → token 版本。
+- 所有吊销动作写 `auth_events`（`session_revoked` / `role_changed` / `password_reset`）。
+
+## 目录
+
+```
+app/                 FastAPI 应用（config/db/models/security/deps/routers/services）
+alembic/             数据库迁移（0001_initial）
+scripts/seed.py      写入虚构管理员与员工账号
+scripts/run_evidence.py  跑 AC 用例并产出 reports/
+tests/               按 AC 拆分的 pytest 用例
+reports/             机器可读证据（已生成并提交）
+```
+
+## 本地运行（SQLite，零外部依赖）
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+$env:JWT_SECRET = "dev-only-secret-change-me"
+python scripts/seed.py
+python -m uvicorn app.main:app --port 8000
+```
+
+启动后：`GET /healthz`、`POST /api/iam/auth/login`、`GET /api/iam/me`、`GET /api/iam/me/sessions` 等接口可用。默认数据库文件为当前目录下的 `iam_dev.db`，应用启动时自动建表（`AUTO_CREATE_TABLES=true`）。
+
+## PostgreSQL 16 模式
+
+业务代码使用 SQLAlchemy 通用类型：JSON 在 PostgreSQL 上自动使用 JSONB，UUID 使用原生 UUID；没有依赖仅 PostgreSQL 可用的部分索引，唯一性由应用层与唯一索引共同保证。
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://iam_user:password@db-host:5432/iam"
+$env:AUTO_CREATE_TABLES = "false"
+python -m alembic upgrade head
+python scripts/seed.py
+python -m uvicorn app.main:app --port 8000
+```
+
+SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_CREATE_TABLES=false` 后执行 `python -m alembic upgrade head`，迁移脚本对两种后端均可执行。
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite+pysqlite:///./iam_dev.db` | 数据库连接串（PostgreSQL 或 SQLite） |
+| `JWT_SECRET` | 开发占位值 | 生产必须从环境注入，不得写进仓库 |
+| `ACCESS_TTL_SECONDS` | `300` | access token 有效期 |
+| `REFRESH_TTL_SECONDS` | `1209600` | refresh token / session 有效期 |
+| `SESSION_CACHE_TTL_SECONDS` | `60` | session 吊销状态 Redis 缓存时长 |
+| `REDIS_URL` | 空 | 为空时使用进程内 Redis 语义 mock；生产指向真实 Redis |
+| `BCRYPT_ROUNDS` | `12` | 测试环境用 4 加速 |
+| `TRUST_PROXY_HEADERS` | `true` | 是否信任网关写入的 `X-Forwarded-For` |
+| `AUTO_CREATE_TABLES` | `true` | 启动时是否自动建表（生产建议关闭并走 Alembic） |
+
+## 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/api/iam/auth/login` | 无 | 邮箱 + 密码换 access/refresh |
+| POST | `/api/iam/auth/refresh` | refresh token | 换发 access（每次轮换 refresh） |
+| POST | `/api/iam/auth/logout` | access token | 吊销当前 session + jti 黑名单 |
+| GET | `/api/iam/me` | access token | 当前用户与角色 |
+| GET | `/api/iam/me/sessions` | access token | 本人有效会话，IP 已脱敏 |
+| DELETE | `/api/iam/me/sessions/{sid}` | access token | 下线指定会话（仅本人） |
+| POST | `/api/iam/users/{id}/force-logout` | `iam.user.manage` | 吊销该员工全部会话 |
+| POST | `/api/iam/users/{id}/roles` | `iam.role.manage` | 变更角色，只递增 `role_version` |
+| POST | `/api/iam/users/{id}/reset-password` | `iam.user.manage` | 重置密码并吊销全部会话 |
+
+错误响应格式固定为 `{"code": "...", "message": "..."}`。错误码：`UNAUTHENTICATED`、`INVALID_TOKEN`、`TOKEN_EXPIRED`、`SESSION_REVOKED`、`SESSION_EXPIRED`、`ROLE_VERSION_MISMATCH`、`TOKEN_VERSION_MISMATCH`、`USER_DISABLED`、`PERMISSION_DENIED`、`INVALID_CREDENTIALS`、`INVALID_REFRESH_TOKEN`。
+
+## 验收标准与证据
+
+| AC | 用例文件 | 断言要点 | 证据 |
+| --- | --- | --- | --- |
+| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
+| AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
+| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2` → `/api/iam/me` 200，全程无重新登录 | `reports/ac3-role-change.log` |
+| AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值 | `reports/ac4-ip-masking.log` |
+| 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
+
+## 一键复现
+
+```powershell
+python -m pytest -q
+python scripts/run_evidence.py
+```
+
+`run_evidence.py` 分别执行每个 AC 用例文件，把 pytest 输出写入 `reports/acN-*.log`，并把每个用例的机器行汇总到 `reports/summary.json`（每行一个 JSON 对象）。任一 AC 失败时脚本退出码非 0。
+
+用例运行过程中还会打印可直接 grep 的机器行，例如：
+
+```
+CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3, "token_version": 2}, "status": 200}
+```
+
+`summary.json` 中每个 AC 另有一条 `{"case": "ac_result", "passed": true, "exit_code": 0, ...}` 汇总行。
+
+## 设计要点
+
+- access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 只含 `sub/sid/jti/typ=refresh`。
+- 登出同时做两件事：session 置为 revoked（DB 为准）与 jti 黑名单（覆盖“同一 session 旧 token”场景）；`get_auth` 两道都查。
+- session 状态在 Redis 缓存 60 秒；所有吊销路径写缓存为 revoked，因此本进程内立即生效，多实例部署时最迟 60 秒收敛，满足“吊销后 60 秒内全部失效”。
+- 角色变更不吊销 session、不动 `token_version`，只递增 `role_version`；refresh 不校验 `rv`，签发新 access 时读取用户当前角色。
+- IP 脱敏只发生在输出层，数据库保留原始 IP 供审计；脱敏函数在 `app/services/ipmask.py`。
+
+## 已知边界与 mock
+
+- 未配置 `REDIS_URL` 时使用进程内 Redis 语义实现（`setex/get/exists/delete/ttl`，带过期）；生产必须配置真实 Redis，多实例共享吊销状态。
+- 测试只使用 SQLite（内存库），未在 CI 连接真实 PostgreSQL / Redis；PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
+- `X-Forwarded-For` 仅应在可信网关后启用；直接暴露服务时应设置 `TRUST_PROXY_HEADERS=false`，否则客户端可伪造 IP。
+- 角色到权限点是静态映射（`admin` / `staff`），真实平台应接入权限中心；本单只覆盖接口与吊销语义。
+- TOTP 关闭/重置、账号锁定/停用等自动触发点未实现独立接口，复用 `revoke_all_sessions` 服务函数并在 README 标注为对接点；样例中提供改密/重置密码接口作为自动吊销示例。
+- access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。
+- 发送邮件、审计外送、限流不在本单范围。
+
+## 虚构样例账号
+
+`scripts/seed.py` 默认创建 `admin@example.com`（角色 `admin`）与 `staff@example.com`（角色 `staff`），密码来自 `SEED_PASSWORD`；未设置时脚本生成随机密码并只打印一次，不落盘。
