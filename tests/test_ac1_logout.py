@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.models import AuthEvent, AuthSession
 from app.redis_store import get_store
 from app.security import decode_token
-from app.services.revocation import revoked_jti_key
+from app.services.revocation import revoked_jti_key, session_state_key
 from helpers import ADMIN_EMAIL, auth, login, record
 
 
@@ -59,3 +59,31 @@ def test_logout_revokes_access_token_immediately(client, seeded, db):
     assert session.revoked_at is not None
     assert session.revoke_reason == "logout"
     assert event is not None and event.reason_code == "logout"
+
+def test_logout_survives_session_cache_loss(client, seeded):
+    resp = login(client, ADMIN_EMAIL, ip="10.20.30.6", ua="AC1-Device-Cache")
+    assert resp.status_code == 200, resp.text
+    payload = resp.json()
+    access = payload["access_token"]
+    sid = payload["session_id"]
+
+    logout = client.post("/api/iam/auth/logout", headers=auth(access))
+    assert logout.status_code == 200, logout.text
+
+    removed = get_store().delete(session_state_key(sid))
+    cache_cleared = removed == 1 and get_store().get(session_state_key(sid)) is None
+
+    again = client.get("/api/iam/me", headers=auth(access))
+    denied = again.json()
+    record(
+        "AC1",
+        "logout_without_cache",
+        status=again.status_code,
+        code=denied.get("code"),
+        cache_cleared=cache_cleared,
+    )
+    assert cache_cleared, "session state cache was not present before deletion"
+    assert again.status_code == 401
+    assert denied["code"] == "SESSION_REVOKED"
+    claims = decode_token(access, "access")
+    assert get_store().exists(revoked_jti_key(claims["jti"])) is True

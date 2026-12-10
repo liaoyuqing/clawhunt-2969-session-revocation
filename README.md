@@ -93,7 +93,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 
 | AC | 用例文件 | 断言要点 | 证据 |
 | --- | --- | --- | --- |
-| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
+| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
 | AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销，全程无重新登录 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值 | `reports/ac4-ip-masking.log` |
@@ -102,7 +102,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 
 ## 一键复现
 
-```powershell
+```bash
 python -m pytest -q
 python scripts/run_evidence.py
 ```
@@ -150,9 +150,9 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 
 ## 已知边界与 mock
 
-- 未配置 `REDIS_URL` 时使用进程内 Redis 语义实现（`setex/get/exists/delete/ttl`，带过期）；生产必须配置真实 Redis，多实例共享吊销状态。
-- 测试只使用 SQLite（内存库），未在 CI 连接真实 PostgreSQL / Redis；PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
-- `X-Forwarded-For` 仅应在可信网关后启用；直接暴露服务时应设置 `TRUST_PROXY_HEADERS=false`，否则客户端可伪造 IP。
+- 未配置 `REDIS_URL` 时使用**进程内** Redis 语义实现（`app/redis_store.py` 的 `InMemoryRedis`，`setex/get/exists/delete/ttl`，带过期）。该实现只在单进程/开发环境成立；多实例部署必须配置真实 `REDIS_URL`，否则吊销状态与 jti 黑名单不跨进程共享，“60 秒内收敛”也不成立。
+- 测试只使用内存 SQLite 与进程内 Redis，不需要外部数据库或 Redis 服务；未在 CI 连接真实 PostgreSQL / Redis，PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
+- `TRUST_PROXY_HEADERS` 默认 `true`（信任 `X-Forwarded-For`）。直连公网部署必须设为 `false`，或由可信网关覆盖该头；否则客户端可伪造来源 IP，会话列表的 IP 脱敏结果也会被伪造。
 - 角色到权限点是静态映射（`admin` / `staff`），真实平台应接入权限中心；本单只覆盖接口与吊销语义。
 - TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。
 - access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。
