@@ -58,6 +58,14 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
     assert claims["roles"] == ["admin"]
     assert claims["rv"] == 2
     assert claims["sid"] == tokens["session_id"]
+    record(
+        "AC3",
+        "refreshed_token_versions",
+        status=refreshed.status_code,
+        role_version=claims["rv"],
+        token_version=claims["tv"],
+    )
+    assert claims["tv"] == 2
 
     me_after = client.get("/api/iam/me", headers=auth(new_tokens["access_token"]))
     record(
@@ -106,3 +114,77 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
     assert gated.json()["code"] == "TOKEN_VERSION_MISMATCH"
     staff_row.token_version = 2
     db.commit()
+
+
+def test_refresh_version_matrix(client, seeded):
+    staff_id = seeded["staff_id"]
+    staff = login(client, STAFF_EMAIL, ip="10.20.30.21", ua="AC3-Matrix-Staff")
+    assert staff.status_code == 200, staff.text
+    old_refresh = staff.json()["refresh_token"]
+
+    admin = login(client, ADMIN_EMAIL, ip="10.20.30.22", ua="AC3-Matrix-Admin")
+    assert admin.status_code == 200, admin.text
+    admin_token = admin.json()["access_token"]
+
+    changed = client.post(
+        f"/api/iam/users/{staff_id}/roles",
+        json={"roles": ["admin"]},
+        headers=auth(admin_token),
+    )
+    assert changed.status_code == 200, changed.text
+
+    refreshed = client.post(
+        "/api/iam/auth/refresh", json={"refresh_token": old_refresh}
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    claims = decode_token(refreshed.json()["access_token"], "access")
+    record(
+        "AC3",
+        "refresh_matrix_role_change",
+        status=refreshed.status_code,
+        roles=claims["roles"],
+        role_version=claims["rv"],
+        token_version=claims["tv"],
+    )
+    assert claims["roles"] == ["admin"]
+    assert claims["rv"] == 2
+    assert claims["tv"] == 2
+
+    forced = client.post(
+        f"/api/iam/users/{staff_id}/force-logout", headers=auth(admin_token)
+    )
+    assert forced.status_code == 200, forced.text
+    after_force = client.post(
+        "/api/iam/auth/refresh",
+        json={"refresh_token": refreshed.json()["refresh_token"]},
+    )
+    record(
+        "AC3",
+        "refresh_matrix_force_logout",
+        status=after_force.status_code,
+        code=after_force.json().get("code"),
+    )
+    assert after_force.status_code == 401
+    assert after_force.json()["code"] == "SESSION_REVOKED"
+
+    staff_again = login(client, STAFF_EMAIL, ip="10.20.30.23", ua="AC3-Matrix-Staff-2")
+    assert staff_again.status_code == 200, staff_again.text
+    reset = client.post(
+        f"/api/iam/users/{staff_id}/reset-password",
+        json={"new_password": "M4trix-Reset-Pass"},
+        headers=auth(admin_token),
+    )
+    assert reset.status_code == 200, reset.text
+    after_reset = client.post(
+        "/api/iam/auth/refresh",
+        json={"refresh_token": staff_again.json()["refresh_token"]},
+    )
+    record(
+        "AC3",
+        "refresh_matrix_auto_trigger",
+        status=after_reset.status_code,
+        code=after_reset.json().get("code"),
+        trigger="password_reset",
+    )
+    assert after_reset.status_code == 401
+    assert after_reset.json()["code"] == "SESSION_REVOKED"

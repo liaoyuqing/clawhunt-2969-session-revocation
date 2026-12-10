@@ -95,7 +95,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | --- | --- | --- | --- |
 | AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
-| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销，全程无重新登录 | `reports/ac3-role-change.log` |
+| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2`、`tv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销；`test_refresh_version_matrix` 覆盖角色变更后旧 refresh 200、强制下线/改密后 401 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库 | `reports/ac4-ip-masking.log` |
 | 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
 | 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401 | `reports/ac6-auto-triggers.log` |
@@ -123,7 +123,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 只含 `sub/sid/jti/typ=refresh`。
 - 登出同时做两件事：session 置为 revoked（DB 为准）与 jti 黑名单（覆盖“同一 session 旧 token”场景）；`get_auth` 两道都查。
 - session 状态在 Redis 缓存 60 秒；所有吊销路径写缓存为 revoked，因此本进程内立即生效，多实例部署时最迟 60 秒收敛，满足“吊销后 60 秒内全部失效”。
-- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（两种错误码对客户端的可观察结果一致：401，且需重新签发 access）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。
+- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（两种错误码对客户端的可观察结果一致：401，且需重新签发 access）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。refresh 刻意不校验 `rv`/`tv`：吊销类操作先命中 `revoked_at`，角色变更后则从 DB 当前用户现取版本与角色签发新 access。
 - IP 脱敏只发生在输出层，数据库保留原始 IP 供审计；脱敏函数在 `app/services/ipmask.py`。
 
 ### 两个版本号与订单字段的对应关系
@@ -134,6 +134,8 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 | `users.role_version` | 角色快照版本（内部实现用） | 仅角色授予/撤销 | 不是订单字段；让旧 access 携带的 `rv` 立即不匹配，对外错误码固定为 `ROLE_VERSION_MISMATCH` |
 
 `get_auth` 先比较 `rv` 再比较 `tv`。因为角色变更时两个版本号同时递增，旧 access 会稳定返回 `ROLE_VERSION_MISMATCH`；即使只拨高 `token_version`，校验也会以 `TOKEN_VERSION_MISMATCH` 拒绝。两者对客户端的可观察结果一致：旧 access 401、refresh 换发新角色、session 不吊销。
+
+`role_version` 是内部角色快照版本，不是订单字段；`token_version` 是订单点名字段。两者同时 +1 时外部可观察结果一致；refresh 不校验两者，版本陈旧统一由 access 中间件拦截。
 
 ### 自动触发钩子（返修项 2）
 
