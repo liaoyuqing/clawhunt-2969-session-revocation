@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -13,6 +14,7 @@ from ..security import ensure_utc
 
 SESSION_STATE_KEY = "session:state:{sid}"
 REVOKED_JTI_KEY = "session:revoked_jti:{jti}"
+JTI_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 
 
 def session_state_key(session_id: str) -> str:
@@ -54,6 +56,11 @@ def invalidate_session_state(session_id: str) -> None:
 
 
 def blacklist_access_jti(jti: str, expires_at: datetime | int | float) -> int:
+    # Only a jti copied out of claims that get_auth has already verified may
+    # reach this function. Reject malformed values before touching Redis so a
+    # future call site cannot turn an unverified token into a blacklist write.
+    if not isinstance(jti, str) or JTI_PATTERN.fullmatch(jti) is None:
+        raise ValueError("invalid jti: expected 8-128 base64url characters")
     if isinstance(expires_at, (int, float)):
         expiry = datetime.fromtimestamp(expires_at, tz=timezone.utc)
     else:

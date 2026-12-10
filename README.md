@@ -93,7 +93,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 
 | AC | 用例文件 | 断言要点 | 证据 |
 | --- | --- | --- | --- |
-| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
+| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
 | AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2`、`tv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销；`test_refresh_version_matrix` 覆盖角色变更后旧 refresh 200、强制下线/改密后 401 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库 | `reports/ac4-ip-masking.log` |

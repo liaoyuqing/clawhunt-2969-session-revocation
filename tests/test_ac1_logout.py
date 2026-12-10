@@ -1,12 +1,23 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
+import jwt
+import pytest
 from sqlalchemy import select
 
-from app.models import AuthEvent, AuthSession
+from app.config import get_settings
+from app.models import AuthEvent, AuthSession, utcnow
 from app.redis_store import get_store
 from app.security import decode_token
-from app.services.revocation import revoked_jti_key, session_state_key
+from app.services.revocation import blacklist_access_jti, revoked_jti_key, session_state_key
 from helpers import ADMIN_EMAIL, auth, login, record
+
+
+def _blacklist_keys() -> set[str]:
+    store = get_store()
+    data = getattr(store, "_data", {})
+    return {key for key in data if key.startswith("session:revoked_jti:")}
 
 
 def test_logout_revokes_access_token_immediately(client, seeded, db):
@@ -87,3 +98,38 @@ def test_logout_survives_session_cache_loss(client, seeded):
     assert denied["code"] == "SESSION_REVOKED"
     claims = decode_token(access, "access")
     assert get_store().exists(revoked_jti_key(claims["jti"])) is True
+
+
+def test_forged_token_logout_never_touches_blacklist(client, seeded):
+    before = _blacklist_keys()
+
+    # The defensive validator is independently fail-able: without the
+    # checks in blacklist_access_jti these calls would write Redis instead
+    # of raising.
+    for bad_jti in ("", "short", "bad+jti/with=chars", "x" * 129):
+        with pytest.raises(ValueError):
+            blacklist_access_jti(bad_jti, utcnow() + timedelta(seconds=60))
+    assert _blacklist_keys() == before
+
+    login_resp = login(client, ADMIN_EMAIL, ip="10.20.30.7", ua="AC1-Forged")
+    assert login_resp.status_code == 200, login_resp.text
+    claims = decode_token(login_resp.json()["access_token"], "access")
+
+    # Correct looking claims, invalid signature: get_auth must reject it
+    # before logout ever sees ctx.claims / calls blacklist_access_jti.
+    forged = jwt.encode(claims, "wrong-secret", algorithm=get_settings().jwt_algorithm)
+    logout = client.post("/api/iam/auth/logout", headers=auth(forged))
+    body = logout.json()
+    after = _blacklist_keys()
+    record(
+        "AC1",
+        "forged_token_logout",
+        status=logout.status_code,
+        code=body.get("code"),
+        blacklist_keys_unchanged=after == before,
+        forged_jti_present=get_store().exists(revoked_jti_key(claims["jti"])),
+    )
+    assert logout.status_code == 401
+    assert body.get("code") in ("INVALID_TOKEN", "UNAUTHENTICATED")
+    assert after == before
+    assert get_store().exists(revoked_jti_key(claims["jti"])) is False

@@ -7,6 +7,6 @@ CASE {"ac": "AC4", "case": "raw_values_absent", "ipv4_full": false, "ipv6_fourth
 .
 CASE {"ac": "AC4", "case": "xff_ignored_when_trust_disabled", "spoof_ignored": true, "spoofed_ip": "203.0.113.77", "status": 200, "stored_ip": "testclient"}
 .
-2 passed in 0.11s
+2 passed in 0.14s
 
 EXIT=0
