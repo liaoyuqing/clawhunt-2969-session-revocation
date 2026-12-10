@@ -43,7 +43,7 @@ def parse_cases(output: str) -> list[dict]:
 
 def run_pytest(target: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-s", target],
+        [sys.executable, "-m", "pytest", "-q", "-s", "--verbosity=0", target],
         cwd=str(ROOT),
         capture_output=True,
         text=True,
@@ -62,7 +62,7 @@ def main() -> int:
         log_path = REPORTS / f"{ac}-{slug}.log"
         output = (proc.stdout or "") + (proc.stderr or "")
         log_path.write_text(
-            f"$ python -m pytest -q -s {test_file}\n\n{output}\nEXIT={proc.returncode}\n",
+            f"$ python -m pytest -q -s --verbosity=0 {test_file}\n\n{output}\nEXIT={proc.returncode}\n",
             encoding="utf-8",
         )
         cases = parse_cases(output)
@@ -87,7 +87,7 @@ def main() -> int:
 
     full = run_pytest("tests")
     (REPORTS / "pytest-full.log").write_text(
-        "$ python -m pytest -q -s tests\n\n"
+        "$ python -m pytest -q -s --verbosity=0 tests\n\n"
         + (full.stdout or "")
         + (full.stderr or "")
         + f"\nEXIT={full.returncode}\n",

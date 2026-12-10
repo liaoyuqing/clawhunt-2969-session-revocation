@@ -238,7 +238,7 @@ def main() -> int:
             )
             refreshed_claims = decode_token(refreshed_tokens["access_token"], "access")
             assert refreshed_claims["roles"] == ["admin"]
-            assert refreshed_claims["tv"] == 2 and refreshed_claims["rv"] == 1
+            assert refreshed_claims["tv"] == 2 and "rv" not in refreshed_claims
             db = SessionLocal()
             try:
                 db_tv = int(db.get(User, ids[STAFF_EMAIL]).token_version)

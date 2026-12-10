@@ -1,6 +1,14 @@
-$ python -m pytest -q -s tests/test_ac4_ip_masking.py
+$ python -m pytest -q -s --verbosity=0 tests/test_ac4_ip_masking.py
 
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-8.4.2, pluggy-1.7.0
+rootdir: E:\
+configfile: pytest.ini
+plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collected 6 items
 
+tests\test_ac4_ip_masking.py 
 CASE {"ac": "AC4", "case": "sessions_list", "masked_ips": ["10.20.30.x", "2001:db8:abcd::x"], "status": 200, "total": 3}
 
 CASE {"ac": "AC4", "case": "raw_values_absent", "ipv4_full": false, "ipv6_fourth_segment": false, "mapped_full": false}
@@ -15,5 +23,7 @@ CASE {"ac": "AC4", "case": "list_returns_stored_value", "listed_ip": "10.20.30.x
 .
 CASE {"ac": "AC4", "case": "non_ip_literal_stored", "length_ok": true, "stored_ip": "testclient"}
 .
+
+============================== 6 passed in 0.33s ==============================
 
 EXIT=0

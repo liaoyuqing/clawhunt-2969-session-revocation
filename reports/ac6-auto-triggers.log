@@ -1,9 +1,17 @@
-$ python -m pytest -q -s tests/test_ac6_auto_triggers.py
+$ python -m pytest -q -s --verbosity=0 tests/test_ac6_auto_triggers.py
 
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-8.4.2, pluggy-1.7.0
+rootdir: E:\
+configfile: pytest.ini
+plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collected 6 items
 
+tests\test_ac6_auto_triggers.py 
 CASE {"ac": "AC6", "body": {"changed": true, "reason": "password_changed", "revoked_sessions": 2, "token_version": 2}, "case": "password_changed", "status": 200}
 
-CASE {"ac": "AC6", "case": "password_changed_db_state", "is_active": true, "revoke_reasons": ["password_changed"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "ec41c8bb-b6c7-455a-9686-646dd617318d"}
+CASE {"ac": "AC6", "case": "password_changed_db_state", "is_active": true, "revoke_reasons": ["password_changed"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "718385d4-5275-463e-a739-44020d1e17f7"}
 
 CASE {"ac": "AC6", "case": "password_changed_old_access", "code": "SESSION_REVOKED", "status": 401}
 
@@ -11,7 +19,7 @@ CASE {"ac": "AC6", "case": "password_changed_old_refresh", "code": "SESSION_REVO
 .
 CASE {"ac": "AC6", "body": {"reason": "totp_disabled", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_disabled", "status": 200}
 
-CASE {"ac": "AC6", "case": "totp_disabled_db_state", "is_active": true, "revoke_reasons": ["totp_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "9492d0c6-1548-44a8-9d01-4df107671dfd"}
+CASE {"ac": "AC6", "case": "totp_disabled_db_state", "is_active": true, "revoke_reasons": ["totp_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "00426079-194f-4078-aef5-8ef6ed8feff6"}
 
 CASE {"ac": "AC6", "case": "totp_disabled_old_access", "code": "SESSION_REVOKED", "status": 401}
 
@@ -19,15 +27,15 @@ CASE {"ac": "AC6", "case": "totp_disabled_old_refresh", "code": "SESSION_REVOKED
 .
 CASE {"ac": "AC6", "body": {"reason": "totp_reset", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_reset", "status": 200}
 
-CASE {"ac": "AC6", "case": "totp_reset_db_state", "is_active": true, "revoke_reasons": ["totp_reset"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "bde23862-7c3b-42e9-ae8c-70f7bd622cd0"}
+CASE {"ac": "AC6", "case": "totp_reset_db_state", "is_active": true, "revoke_reasons": ["totp_reset"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "c5af5541-b59d-4e9e-b1f5-9cb553c5583c"}
 
 CASE {"ac": "AC6", "case": "totp_reset_old_access", "code": "SESSION_REVOKED", "status": 401}
 
 CASE {"ac": "AC6", "case": "totp_reset_old_refresh", "code": "SESSION_REVOKED", "status": 401}
 .
-CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_locked", "revoked_sessions": 2, "token_version": 2, "user_id": "1969b169-a1a5-436b-855e-381d85a31587"}, "case": "user_locked", "status": 200}
+CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_locked", "revoked_sessions": 2, "token_version": 2, "user_id": "81193d07-5ecb-4f7b-b4ba-e32afb6b9145"}, "case": "user_locked", "status": 200}
 
-CASE {"ac": "AC6", "case": "user_locked_db_state", "is_active": false, "revoke_reasons": ["user_locked"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "1969b169-a1a5-436b-855e-381d85a31587"}
+CASE {"ac": "AC6", "case": "user_locked_db_state", "is_active": false, "revoke_reasons": ["user_locked"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "81193d07-5ecb-4f7b-b4ba-e32afb6b9145"}
 
 CASE {"ac": "AC6", "case": "user_locked_old_access", "code": "SESSION_REVOKED", "status": 401}
 
@@ -35,9 +43,9 @@ CASE {"ac": "AC6", "case": "user_locked_old_refresh", "code": "SESSION_REVOKED",
 
 CASE {"ac": "AC6", "case": "user_locked_login", "code": "USER_DISABLED", "status": 401}
 .
-CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_disabled", "revoked_sessions": 2, "token_version": 2, "user_id": "4eca7f26-df4f-4368-838a-54b0df61edce"}, "case": "user_disabled", "status": 200}
+CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_disabled", "revoked_sessions": 2, "token_version": 2, "user_id": "0c551a50-87d3-495a-8b68-7f24024eb371"}, "case": "user_disabled", "status": 200}
 
-CASE {"ac": "AC6", "case": "user_disabled_db_state", "is_active": false, "revoke_reasons": ["user_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "4eca7f26-df4f-4368-838a-54b0df61edce"}
+CASE {"ac": "AC6", "case": "user_disabled_db_state", "is_active": false, "revoke_reasons": ["user_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "0c551a50-87d3-495a-8b68-7f24024eb371"}
 
 CASE {"ac": "AC6", "case": "user_disabled_old_access", "code": "SESSION_REVOKED", "status": 401}
 
@@ -45,5 +53,13 @@ CASE {"ac": "AC6", "case": "user_disabled_old_refresh", "code": "SESSION_REVOKED
 
 CASE {"ac": "AC6", "case": "user_disabled_login", "code": "USER_DISABLED", "status": 401}
 .
+CASE {"ac": "AC6", "case": "refresh_rotated", "status": 200}
+
+CASE {"ac": "AC6", "case": "refresh_replay_rejected", "code": "INVALID_REFRESH_TOKEN", "status": 401}
+
+CASE {"ac": "AC6", "case": "rotated_refresh_still_valid", "status": 200}
+.
+
+============================== 6 passed in 0.38s ==============================
 
 EXIT=0

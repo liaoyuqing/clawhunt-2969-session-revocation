@@ -108,10 +108,10 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | --- | --- | --- | --- |
 | AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；另有 `JWT_SECRET` 必填与长度门槛、`APP_ENV=production` 拒绝 SQLite/缺 Redis、`app/` 无默认密钥字面量三条用例；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
-| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `TOKEN_VERSION_MISMATCH`；旧 refresh 200，换发 claims `roles=["admin"]`、`tv=2`、`rv=1` 的 access，`/api/iam/me` 200；用户 `token_version` 1→2、`role_version` 保持 1、session 未吊销；`test_refresh_version_matrix` 覆盖无版本变更 refresh 200、角色变更后 refresh 200、强制下线/改密后 refresh 401 | `reports/ac3-role-change.log` |
+| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `TOKEN_VERSION_MISMATCH`；旧 refresh 200，换发 claims `roles=["admin"]`、`tv=2` 的 access（**不含 `rv`**），`/api/iam/me` 200；用户 `token_version` 1→2、`role_version` 列保持 1 但不进 token、session 未吊销；`test_refresh_version_matrix` 覆盖无版本变更 refresh 200、角色变更后 refresh 200、强制下线/改密后 refresh 401 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；登录直查 DB 只有脱敏值、无完整 IPv4/IPv6；列表直接返回库值；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库 | `reports/ac4-ip-masking.log` |
 | 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
-| 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401 | `reports/ac6-auto-triggers.log` |
+| 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401；另有 `test_refresh_replay_is_rejected`：轮换后用旧 refresh 重放返回 401 `INVALID_REFRESH_TOKEN`，新 refresh 仍可用 | `reports/ac6-auto-triggers.log` |
 
 ## 一键复现
 
@@ -133,14 +133,14 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 
 ## 离线自检
 
-`python scripts/selfcheck.py` 只用标准库 + FastAPI TestClient + 内存 SQLite，脚本内 setdefault `JWT_SECRET`，不需要 PostgreSQL、Redis 或预置环境；串起 AC1–AC6 核心链路并打印可 grep 的 39 条 CASE 行，其中 `production_requires_redis` 验证 `APP_ENV=production` 且 `REDIS_URL` 为空时抛 `RuntimeError`、`development` 可用；末行固定为 `SELFCHECK_OK` / `SELFCHECK_EXIT=0`。
+`python scripts/selfcheck.py` 只需 `pip install -r requirements.txt` 声明的依赖（FastAPI、SQLAlchemy、redis 客户端），用内存 SQLite 与进程内 Redis，不需要 PostgreSQL/Redis 服务或预置数据；脚本内 setdefault `JWT_SECRET`，串起 AC1–AC6 核心链路并打印可 grep 的 39 条 CASE 行，其中 `production_requires_redis` 验证 `APP_ENV=production` 且 `REDIS_URL` 为空时抛 `RuntimeError`、`development` 可用；末行固定为 `SELFCHECK_OK` / `SELFCHECK_EXIT=0`。
 
 ## 设计要点
 
-- access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 载荷：`sub`、`sid`、`jti`、`typ=refresh`。
+- access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 载荷：`sub`、`sid`、`jti`、`typ=refresh`。两份载荷都不含 `role_version`。
 - 登出同时做两件事：session 置为 revoked（DB 为准）与 jti 黑名单（覆盖“同一 session 旧 token”场景）；`get_auth` 两道都查。
-- session 状态在 Redis 缓存 60 秒；所有吊销路径写缓存为 revoked，因此本进程内立即生效，多实例部署时最迟 60 秒收敛，满足“吊销后 60 秒内全部失效”。
-- 角色变更只递增 `token_version`：`get_auth` 只比 `tv`，旧 access 返回 `TOKEN_VERSION_MISMATCH`（AC3 的 `token_version_gate` 用例）；`role_version` 保留在模型与 access claims 中，但不参与拦截。refresh 不校验版本，角色变更后旧 refresh 200，用 DB 当前 roles/tv 签发新 access。
+- session 状态只缓存「已吊销」事实；命中 `revoked:false` 仍回读 DB 并回填，因此吊销在 DB 提交后对下一次请求立即生效，不存在缓存延迟窗口。
+- 角色变更只递增 `token_version`：`get_auth` 只比 `tv`，旧 access 返回 `TOKEN_VERSION_MISMATCH`（AC3 的 `token_version_gate` 用例）；`role_version` 保留在模型与响应字段中，但不进 token、不参与拦截。refresh 不校验版本，角色变更后旧 refresh 200，用 DB 当前 roles/tv 签发新 access。
 - IP 入库即脱敏：登录、refresh 与 `last_seen` 更新在写库前统一调用 `app/services/ipmask.py:mask_ip`（IPv4 留前三段 `.x`，IPv6 留前三段 `::x`，非 IP 字面量截断 45 字符）；`auth_sessions.ip` 与 `auth_events.ip` 只存脱敏值，`sessions_list` 直接返回库值，数据库与备份中没有完整 IP。
 
 ### 两个版本号与订单字段的对应关系
@@ -148,11 +148,11 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 | 字段 | 语义 | 何时递增 | 与订单原文的对应 |
 | --- | --- | --- | --- |
 | `users.token_version` | 访问令牌版本（订单点名字段） | 角色授予/撤销、强制下线、改密/重置密码、TOTP 关闭/重置、锁定/停用 | 订单中的 `token_version`；角色变更按原文递增 |
-| `users.role_version` | 角色快照保留字段 | 当前不因角色变更递增 | 不是订单字段；不参与拦截，避免角色变更误杀 |
+| `users.role_version` | 角色快照保留字段 | 当前不因角色变更递增 | 不是订单字段；不进 token、不参与拦截，避免角色变更误杀 |
 
 `get_auth` 只比较 `tv`。角色变更只 +tv，旧 access 以 `TOKEN_VERSION_MISMATCH` 拒绝；session 不吊销，旧 refresh 仍可用，换发含新角色的 access。
 
-`role_version` 是保留的内部字段，不是订单字段，当前不因角色变更递增、也不参与校验；`token_version` 是订单点名字段。refresh 不校验版本：会话状态（`revoked_at`/hash）才是权威，角色变更按订单不吊销会话，因此旧 refresh 200 换发新角色。
+`role_version` 是保留的内部字段，不是订单字段，当前不因角色变更递增、也不进 token、不参与校验；`token_version` 是订单点名字段。refresh 不校验版本：会话状态（`revoked_at`/hash）才是权威，角色变更按订单不吊销会话，因此旧 refresh 200 换发新角色。
 
 ### 自动触发钩子（返修项 2）
 
@@ -176,7 +176,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。
 - access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。
 - 发送邮件、审计外送、限流不在本单范围。
-- refresh 有意不校验 `tv`/`rv`：会话是权威，所有必须让旧令牌失效的钩子（强制下线、改密/重置、TOTP、锁定/停用）都在同一事务吊销全部 session；角色变更按订单不吊销会话，因此旧 refresh 200 换发新角色。refresh token 每次轮换，旧 refresh 使用后即失效。
+- refresh 有意不校验 `tv`：会话是权威，所有必须让旧令牌失效的钩子（强制下线、改密/重置、TOTP、锁定/停用）都在同一事务吊销全部 session；角色变更按订单不吊销会话，因此旧 refresh 200 换发新角色。refresh 轮换用「服务端保存 SHA-256 摘要 + 每次替换」实现，旧 refresh 重放返回 `INVALID_REFRESH_TOKEN`（`test_refresh_replay_is_rejected`）；并发双刷新属于单会话竞态，最后一个写回者生效，不做分布式锁（超出本单范围）。
 
 ## 虚构样例账号
 

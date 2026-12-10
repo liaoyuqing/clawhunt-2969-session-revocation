@@ -78,7 +78,6 @@ def create_access_token(user: User, session_id: str, ttl_seconds: int | None = N
             "jti": jti,
             "typ": "access",
             "roles": list(user.roles or []),
-            "rv": int(user.role_version or 1),
             "tv": int(user.token_version or 1),
         },
         ttl,

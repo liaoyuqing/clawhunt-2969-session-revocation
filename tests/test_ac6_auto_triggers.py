@@ -151,3 +151,22 @@ def test_user_disable_revokes_all_sessions(client, seeded, db):
     record("AC6", "user_disabled_login", status=relogin.status_code, code=relogin.json().get("code"))
     assert relogin.status_code == 401
     assert relogin.json()["code"] == "USER_DISABLED"
+
+
+def test_refresh_replay_is_rejected(client, seeded):
+    tokens = _open_sessions(client, STAFF_EMAIL)
+    first_refresh = tokens[0]["refresh_token"]
+
+    rotated = client.post("/api/iam/auth/refresh", json={"refresh_token": first_refresh})
+    record("AC6", "refresh_rotated", status=rotated.status_code)
+    assert rotated.status_code == 200, rotated.text
+    second_refresh = rotated.json()["refresh_token"]
+
+    replay = client.post("/api/iam/auth/refresh", json={"refresh_token": first_refresh})
+    record("AC6", "refresh_replay_rejected", status=replay.status_code, code=replay.json().get("code"))
+    assert replay.status_code == 401
+    assert replay.json()["code"] == "INVALID_REFRESH_TOKEN"
+
+    still_valid = client.post("/api/iam/auth/refresh", json={"refresh_token": second_refresh})
+    record("AC6", "rotated_refresh_still_valid", status=still_valid.status_code)
+    assert still_valid.status_code == 200, still_valid.text

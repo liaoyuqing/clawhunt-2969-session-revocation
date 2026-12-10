@@ -1,6 +1,14 @@
-$ python -m pytest -q -s tests/test_ac1_logout.py
+$ python -m pytest -q -s --verbosity=0 tests/test_ac1_logout.py
 
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-8.4.2, pluggy-1.7.0
+rootdir: E:\
+configfile: pytest.ini
+plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collected 7 items
 
+tests\test_ac1_logout.py 
 CASE {"ac": "AC1", "case": "jwt_secret_required", "missing": "RuntimeError", "short": "RuntimeError", "valid_length": 32}
 .
 CASE {"ac": "AC1", "case": "production_gate", "development_ok": true, "redis_rejected": true, "sqlite_rejected": true}
@@ -11,7 +19,7 @@ CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "ef02042b-8c45-4cae-93a9-08b465c8962f"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "c8347808-74f3-4340-b2b0-0c56aa491e99"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 
@@ -23,5 +31,7 @@ CASE {"ac": "AC1", "blacklist_keys_unchanged": true, "case": "forged_token_logou
 .
 CASE {"ac": "AC1", "case": "negative_cache_cannot_delay_revocation", "code": "SESSION_REVOKED", "stale_cache": true, "status": 401}
 .
+
+============================== 7 passed in 0.32s ==============================
 
 EXIT=0

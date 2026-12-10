@@ -49,12 +49,12 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
         "AC3",
         "new_access_claims",
         roles=claims["roles"],
-        role_version=claims["rv"],
         token_version=claims["tv"],
     )
     assert claims["roles"] == ["admin"]
-    assert claims["rv"] == 1
     assert claims["tv"] == 2
+    record("AC3", "access_claims_have_no_rv", has_rv="rv" in claims, tv=claims["tv"])
+    assert "rv" not in claims
 
     me_after = client.get("/api/iam/me", headers=auth(new_tokens["access_token"]))
     record("AC3", "me_after_refresh", status=me_after.status_code, roles=me_after.json().get("roles"))
@@ -134,12 +134,12 @@ def test_refresh_version_matrix(client, seeded, db):
         status=refreshed.status_code,
         roles=refreshed_claims["roles"],
         token_version=refreshed_claims["tv"],
-        role_version=refreshed_claims["rv"],
+        has_rv="rv" in refreshed_claims,
     )
     assert refreshed.status_code == 200, refreshed.text
     assert refreshed_claims["roles"] == ["admin"]
     assert refreshed_claims["tv"] == 2
-    assert refreshed_claims["rv"] == 1
+    assert "rv" not in refreshed_claims
 
     db.expire_all()
     db_tv = int(db.get(User, staff_id).token_version)
