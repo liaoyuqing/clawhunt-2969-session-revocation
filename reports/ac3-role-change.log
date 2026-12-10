@@ -6,12 +6,12 @@ rootdir: E:\
 configfile: pytest.ini
 plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
-collected 2 items
+collected 3 items
 
 tests\test_ac3_role_change.py 
 CASE {"ac": "AC3", "case": "me_before_role_change", "roles": ["staff"], "status": 200}
 
-CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "242b3123-b85e-4db6-96da-008c26b7152e"}, "case": "role_change", "status": 200}
+CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "0855e3dd-a1b2-4f90-8d4f-2ba00c73fb92"}, "case": "role_change", "status": 200}
 
 CASE {"ac": "AC3", "case": "old_access_rejected", "code": "TOKEN_VERSION_MISMATCH", "status": 401}
 
@@ -39,7 +39,17 @@ CASE {"ac": "AC3", "case": "refresh_matrix_force_logout", "code": "SESSION_REVOK
 
 CASE {"ac": "AC3", "case": "refresh_matrix_auto_trigger", "code": "SESSION_REVOKED", "status": 401, "trigger": "password_changed"}
 .
+CASE {"ac": "AC3", "case": "downgrade_before", "roles": ["admin"], "token_version": 2}
 
-============================== 2 passed in 0.31s ==============================
+CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["staff"], "sessions_revoked": 0, "token_version": 3, "user_id": "fd11c5ae-8cd6-4602-85dd-1e81ad1518a1"}, "case": "downgrade_role_change", "status": 200}
+
+CASE {"ac": "AC3", "case": "downgrade_refresh_roles", "roles": ["staff"], "status": 200, "token_version": 3}
+
+CASE {"ac": "AC3", "case": "downgrade_me", "roles": ["staff"], "status": 200}
+
+CASE {"ac": "AC3", "case": "downgrade_admin_endpoint_denied", "code": "PERMISSION_DENIED", "status": 403}
+.
+
+============================== 3 passed in 0.30s ==============================
 
 EXIT=0

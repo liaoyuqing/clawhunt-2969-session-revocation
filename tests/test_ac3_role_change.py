@@ -192,3 +192,77 @@ def test_refresh_version_matrix(client, seeded, db):
     )
     assert after_change.status_code == 401
     assert after_change.json()["code"] == "SESSION_REVOKED"
+
+def test_role_downgrade_refresh_loses_admin(client, seeded, db):
+    staff_id = seeded["staff_id"]
+    staff = login(client, STAFF_EMAIL, ip="10.20.30.24", ua="AC3-Downgrade-Staff")
+    assert staff.status_code == 200, staff.text
+
+    admin = login(client, ADMIN_EMAIL, ip="10.20.30.25", ua="AC3-Downgrade-Admin")
+    assert admin.status_code == 200, admin.text
+    admin_token = admin.json()["access_token"]
+
+    promoted = client.post(
+        f"/api/iam/users/{staff_id}/roles",
+        json={"roles": ["admin"]},
+        headers=auth(admin_token),
+    )
+    assert promoted.status_code == 200, promoted.text
+    promoted_refresh = client.post(
+        "/api/iam/auth/refresh",
+        json={"refresh_token": staff.json()["refresh_token"]},
+    )
+    assert promoted_refresh.status_code == 200, promoted_refresh.text
+    promoted_claims = decode_token(promoted_refresh.json()["access_token"], "access")
+    record(
+        "AC3",
+        "downgrade_before",
+        roles=promoted_claims["roles"],
+        token_version=promoted_claims["tv"],
+    )
+    assert promoted_claims["roles"] == ["admin"]
+    assert promoted_claims["tv"] == 2
+
+    demoted = client.post(
+        f"/api/iam/users/{staff_id}/roles",
+        json={"roles": ["staff"]},
+        headers=auth(admin_token),
+    )
+    record("AC3", "downgrade_role_change", status=demoted.status_code, body=demoted.json())
+    assert demoted.status_code == 200, demoted.text
+    assert demoted.json()["token_version"] == 3
+
+    refreshed = client.post(
+        "/api/iam/auth/refresh",
+        json={"refresh_token": promoted_refresh.json()["refresh_token"]},
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    claims = decode_token(refreshed.json()["access_token"], "access")
+    record(
+        "AC3",
+        "downgrade_refresh_roles",
+        status=refreshed.status_code,
+        roles=claims["roles"],
+        token_version=claims["tv"],
+    )
+    assert claims["roles"] == ["staff"]
+    assert claims["tv"] == 3
+
+    me = client.get("/api/iam/me", headers=auth(refreshed.json()["access_token"]))
+    record("AC3", "downgrade_me", status=me.status_code, roles=me.json().get("roles"))
+    assert me.status_code == 200
+    assert me.json()["roles"] == ["staff"]
+
+    denied = client.post(
+        f"/api/iam/users/{staff_id}/roles",
+        json={"roles": ["admin"]},
+        headers=auth(refreshed.json()["access_token"]),
+    )
+    record(
+        "AC3",
+        "downgrade_admin_endpoint_denied",
+        status=denied.status_code,
+        code=denied.json().get("code"),
+    )
+    assert denied.status_code == 403
+    assert denied.json()["code"] == "PERMISSION_DENIED"

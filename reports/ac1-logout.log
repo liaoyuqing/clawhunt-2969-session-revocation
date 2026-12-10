@@ -6,7 +6,7 @@ rootdir: E:\
 configfile: pytest.ini
 plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
-collected 7 items
+collected 9 items
 
 tests\test_ac1_logout.py 
 CASE {"ac": "AC1", "case": "jwt_secret_required", "missing": "RuntimeError", "short": "RuntimeError", "valid_length": 32}
@@ -19,7 +19,7 @@ CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "c8347808-74f3-4340-b2b0-0c56aa491e99"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "e543524f-43fd-4191-a6c5-cd3811c29a3c"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 
@@ -29,9 +29,15 @@ CASE {"ac": "AC1", "cache_cleared": true, "case": "logout_without_cache", "code"
 .
 CASE {"ac": "AC1", "blacklist_keys_unchanged": true, "case": "forged_token_logout", "code": "INVALID_TOKEN", "forged_jti_present": false, "status": 401}
 .
-CASE {"ac": "AC1", "case": "negative_cache_cannot_delay_revocation", "code": "SESSION_REVOKED", "stale_cache": true, "status": 401}
+CASE {"ac": "AC1", "cache_present": true, "case": "valid_session_served_from_cache", "db_lookup_blocked": true, "status": 200}
+.
+CASE {"ac": "AC1", "cache_revoked": true, "case": "every_revocation_trigger_writes_cache_true", "per_trigger": {"password_changed": true, "totp_disabled": true, "totp_reset": true, "user_disabled": true, "user_locked": true}, "triggers": ["password_changed", "totp_disabled", "totp_reset", "user_disabled", "user_locked"]}
+.
+CASE {"ac": "AC1", "cache_revoked": false, "case": "direct_db_revocation_within_60s", "status": 200, "window_seconds": 60}
+
+CASE {"ac": "AC1", "case": "direct_db_revocation_after_cache_clear", "code": "SESSION_REVOKED", "status": 401}
 .
 
-============================== 7 passed in 0.32s ==============================
+============================== 9 passed in 0.35s ==============================
 
 EXIT=0

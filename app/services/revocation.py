@@ -39,13 +39,13 @@ def get_session_state(db: Session, session_id: str) -> dict[str, Any] | None:
     key = session_state_key(session_id)
     raw = store.get(key)
     if raw:
-        cached = loads(raw)
-        # Only a positive "revoked" fact is authoritative from cache. A cached
-        # "not revoked" must never hide a revocation that landed in the DB after
-        # the cache was filled (for example a path that forgot to invalidate),
-        # so negative hits fall through to the database and refill the cache.
-        if cached.get("revoked"):
-            return cached
+        # Cache-first, as the order specifies: the session state lives in Redis
+        # for up to 60 seconds. Every revocation path calls
+        # cache_session_state(session.id, True, ...) after writing the DB row, so
+        # a service-level revocation is visible to the very next request. A
+        # revocation written straight into the database (bypassing the service)
+        # is visible after at most one TTL, which is the window the order allows.
+        return loads(raw)
     row = db.get(AuthSession, session_id)
     if row is None:
         return None

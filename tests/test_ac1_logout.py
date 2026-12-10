@@ -1,23 +1,24 @@
 from __future__ import annotations
 
+import secrets
 from datetime import timedelta
 from pathlib import Path
 
 import jwt
 import pytest
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import AuthEvent, AuthSession, utcnow
-from app.redis_store import get_store
-from app.security import decode_token
+from app.models import AuthEvent, AuthSession, User, new_id, utcnow
+from app.redis_store import get_store, loads
+from app.security import decode_token, hash_password
 from app.services.revocation import (
     blacklist_access_jti,
-    cache_session_state,
     revoked_jti_key,
     session_state_key,
 )
-from helpers import ADMIN_EMAIL, auth, login, record
+from helpers import ADMIN_EMAIL, DEMO_SECRET, auth, login, record
 
 FORBIDDEN_DEFAULT_SECRET = "dev-only-" + "secret-change-me"
 
@@ -212,33 +213,158 @@ def test_forged_token_logout_never_touches_blacklist(client, seeded):
     assert after == before
     assert get_store().exists(revoked_jti_key(claims["jti"])) is False
 
-def test_negative_cache_cannot_delay_revocation(client, seeded, db):
-    resp = login(client, ADMIN_EMAIL, ip="10.20.30.8", ua="AC1-Negative-Cache")
+def _cache_revoked(sid: str) -> bool:
+    raw = get_store().get(session_state_key(sid))
+    payload = loads(raw) if raw else {}
+    return bool(payload.get("revoked"))
+
+
+def _cache_user(db, seeded, email: str):
+    user = User(
+        id=new_id(),
+        org_id=seeded["org_id"],
+        site_id=seeded["site_id"],
+        email=email,
+        display_name="Cache Probe",
+        password_hash=hash_password(DEMO_SECRET),
+        roles=["staff"],
+        role_version=1,
+        token_version=1,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    return user
+
+
+def test_valid_session_is_served_from_cache(client, seeded, monkeypatch):
+    resp = login(client, ADMIN_EMAIL, ip="10.20.30.8", ua="AC1-Cache-Hit")
     assert resp.status_code == 200, resp.text
     payload = resp.json()
     access = payload["access_token"]
     sid = payload["session_id"]
 
-    row = db.get(AuthSession, sid)
-    # A stale negative entry: filled before the revocation, never invalidated.
-    cache_session_state(sid, False, row.expires_at)
-    stale = get_store().get(session_state_key(sid)) is not None
+    first = client.get("/api/iam/me", headers=auth(access))
+    assert first.status_code == 200, first.text
+    cache_present = get_store().get(session_state_key(sid)) is not None
 
-    # Revoke straight in the database, bypassing the service layer so no
-    # cache invalidation runs (simulates a path that forgot it).
-    db.execute(update(AuthSession).where(AuthSession.id == sid).values(revoked_at=utcnow(), revoke_reason="manual_db"))
+    original_get = Session.get
+
+    def deny_session_lookup(self, entity, *args, **kwargs):
+        if entity is AuthSession:
+            raise AssertionError("AuthSession row must be served from the cache")
+        return original_get(self, entity, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "get", deny_session_lookup)
+    cached = client.get("/api/iam/me", headers=auth(access))
+    record(
+        "AC1",
+        "valid_session_served_from_cache",
+        status=cached.status_code,
+        cache_present=cache_present,
+        db_lookup_blocked=True,
+    )
+    assert cache_present is True
+    assert cached.status_code == 200, cached.text
+
+
+def test_every_revocation_trigger_writes_cache_true(client, seeded, db):
+    admin = login(client, ADMIN_EMAIL, ip="10.20.30.9", ua="AC1-Cache-Admin")
+    assert admin.status_code == 200, admin.text
+    admin_token = admin.json()["access_token"]
+    results = {}
+
+    totp_off = _cache_user(db, seeded, "cache-totp-off@example.test")
+    tokens = login(client, totp_off.email, ip="10.20.30.11", ua="AC1-Cache-TOTP-Off")
+    assert tokens.status_code == 200, tokens.text
+    sid = tokens.json()["session_id"]
+    resp = client.post("/api/iam/me/totp/disable", headers=auth(tokens.json()["access_token"]))
+    assert resp.status_code == 200, resp.text
+    results["totp_disabled"] = _cache_revoked(sid)
+
+    totp_reset = _cache_user(db, seeded, "cache-totp-reset@example.test")
+    tokens = login(client, totp_reset.email, ip="10.20.30.12", ua="AC1-Cache-TOTP-Reset")
+    assert tokens.status_code == 200, tokens.text
+    sid = tokens.json()["session_id"]
+    resp = client.post("/api/iam/me/totp/reset", headers=auth(tokens.json()["access_token"]))
+    assert resp.status_code == 200, resp.text
+    results["totp_reset"] = _cache_revoked(sid)
+
+    rotated = "C4che-" + secrets.token_urlsafe(8)
+    changed = _cache_user(db, seeded, "cache-password@example.test")
+    tokens = login(client, changed.email, ip="10.20.30.13", ua="AC1-Cache-Password")
+    assert tokens.status_code == 200, tokens.text
+    sid = tokens.json()["session_id"]
+    resp = client.post(
+        "/api/iam/me/password",
+        json={"current_password": DEMO_SECRET, "new_password": rotated},
+        headers=auth(tokens.json()["access_token"]),
+    )
+    assert resp.status_code == 200, resp.text
+    results["password_changed"] = _cache_revoked(sid)
+
+    locked = _cache_user(db, seeded, "cache-locked@example.test")
+    tokens = login(client, locked.email, ip="10.20.30.14", ua="AC1-Cache-Locked")
+    assert tokens.status_code == 200, tokens.text
+    sid = tokens.json()["session_id"]
+    resp = client.post(f"/api/iam/users/{locked.id}/lock", headers=auth(admin_token))
+    assert resp.status_code == 200, resp.text
+    results["user_locked"] = _cache_revoked(sid)
+
+    disabled = _cache_user(db, seeded, "cache-disabled@example.test")
+    tokens = login(client, disabled.email, ip="10.20.30.15", ua="AC1-Cache-Disabled")
+    assert tokens.status_code == 200, tokens.text
+    sid = tokens.json()["session_id"]
+    resp = client.post(f"/api/iam/users/{disabled.id}/disable", headers=auth(admin_token))
+    assert resp.status_code == 200, resp.text
+    results["user_disabled"] = _cache_revoked(sid)
+
+    record(
+        "AC1",
+        "every_revocation_trigger_writes_cache_true",
+        triggers=sorted(results),
+        cache_revoked=all(results.values()),
+        per_trigger=results,
+    )
+    assert all(results.values()), results
+
+
+def test_direct_db_revocation_within_60s_window(client, seeded, db):
+    resp = login(client, ADMIN_EMAIL, ip="10.20.30.16", ua="AC1-Direct-DB")
+    assert resp.status_code == 200, resp.text
+    payload = resp.json()
+    access = payload["access_token"]
+    sid = payload["session_id"]
+
+    before = client.get("/api/iam/me", headers=auth(access))
+    assert before.status_code == 200, before.text
+    assert _cache_revoked(sid) is False
+
+    db.execute(
+        update(AuthSession)
+        .where(AuthSession.id == sid)
+        .values(revoked_at=utcnow(), revoke_reason="manual_db")
+    )
     db.commit()
     db.expire_all()
 
-    again = client.get("/api/iam/me", headers=auth(access))
-    body = again.json()
+    within = client.get("/api/iam/me", headers=auth(access))
     record(
         "AC1",
-        "negative_cache_cannot_delay_revocation",
-        status=again.status_code,
-        code=body.get("code"),
-        stale_cache=stale,
+        "direct_db_revocation_within_60s",
+        status=within.status_code,
+        window_seconds=60,
+        cache_revoked=False,
     )
-    assert stale is True, "expected a cached negative entry before the update"
-    assert again.status_code == 401
-    assert body["code"] == "SESSION_REVOKED"
+    assert within.status_code == 200, "cached state may lag a direct DB write by up to one TTL"
+
+    get_store().delete(session_state_key(sid))
+    after = client.get("/api/iam/me", headers=auth(access))
+    record(
+        "AC1",
+        "direct_db_revocation_after_cache_clear",
+        status=after.status_code,
+        code=after.json().get("code"),
+    )
+    assert after.status_code == 401
+    assert after.json()["code"] == "SESSION_REVOKED"

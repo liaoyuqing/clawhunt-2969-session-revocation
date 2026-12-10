@@ -1,156 +1,18 @@
-$ python -m pytest -q -s --verbosity=0 tests  [DATABASE_URL=postgresql+psycopg://...]
-
 ============================= test session starts =============================
 platform win32 -- Python 3.11.9, pytest-8.4.2, pluggy-1.7.0
 rootdir: E:\
 configfile: pytest.ini
 plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
-collected 23 items
+collected 26 items
 
-tests\test_ac1_logout.py 
-CASE {"ac": "AC1", "case": "jwt_secret_required", "missing": "RuntimeError", "short": "RuntimeError", "valid_length": 32}
-.
-CASE {"ac": "AC1", "case": "production_gate", "development_ok": true, "redis_rejected": true, "sqlite_rejected": true}
-.
-CASE {"ac": "AC1", "case": "no_default_secret", "needle_count": 0, "scanned": 18}
-.
-CASE {"ac": "AC1", "case": "login", "status": 200}
+tests\test_ac1_logout.py .........                                       [ 34%]
+tests\test_ac2_force_logout.py .                                         [ 38%]
+tests\test_ac3_role_change.py ...                                        [ 50%]
+tests\test_ac4_ip_masking.py ......                                      [ 73%]
+tests\test_ac5_expiry.py .                                               [ 76%]
+tests\test_ac6_auto_triggers.py ......                                   [100%]
 
-CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
-
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "03f4aa35-cbbc-49b1-8fd2-2012e4417af6"}, "case": "logout", "status": 200}
-
-CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
-
-CASE {"ac": "AC1", "case": "db_state", "event_reason": "logout", "jti_blacklisted": true, "revoke_reason": "logout", "revoked_at": true}
-.
-CASE {"ac": "AC1", "cache_cleared": true, "case": "logout_without_cache", "code": "SESSION_REVOKED", "status": 401}
-.
-CASE {"ac": "AC1", "blacklist_keys_unchanged": true, "case": "forged_token_logout", "code": "INVALID_TOKEN", "forged_jti_present": false, "status": 401}
-.
-CASE {"ac": "AC1", "case": "negative_cache_cannot_delay_revocation", "code": "SESSION_REVOKED", "stale_cache": true, "status": 401}
-.
-tests\test_ac2_force_logout.py 
-CASE {"ac": "AC2", "case": "staff_sessions_created", "count": 3}
-
-CASE {"ac": "AC2", "case": "staff_calls_force_logout", "code": "PERMISSION_DENIED", "status": 403}
-
-CASE {"ac": "AC2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "03f594f8-cdb1-4b4b-9e75-f064d8fce5cc"}, "case": "admin_force_logout", "status": 200}
-
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "session_id": "bffd68f0-88df-46a8-b45b-2afcdadd5793", "status": 401}
-
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "session_id": "b37e389b-57bf-4baf-adeb-26da8180b69a", "status": 401}
-
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "session_id": "82d5773d-97c7-4bc0-9f91-3f22f5ada775", "status": 401}
-
-CASE {"ac": "AC2", "case": "old_access_after_force_logout", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC2", "case": "db_sessions_revoked", "revoked_sessions": 3, "token_version": 2, "total_sessions": 3}
-.
-tests\test_ac3_role_change.py 
-CASE {"ac": "AC3", "case": "me_before_role_change", "roles": ["staff"], "status": 200}
-
-CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "cfda0e64-577a-4645-a4ca-5004f35a0501"}, "case": "role_change", "status": 200}
-
-CASE {"ac": "AC3", "case": "old_access_rejected", "code": "TOKEN_VERSION_MISMATCH", "status": 401}
-
-CASE {"ac": "AC3", "case": "refresh_after_role_change", "roles": ["admin"], "status": 200}
-
-CASE {"ac": "AC3", "case": "new_access_claims", "roles": ["admin"], "token_version": 2}
-
-CASE {"ac": "AC3", "case": "access_claims_have_no_rv", "has_rv": false, "tv": 2}
-
-CASE {"ac": "AC3", "case": "me_after_refresh", "roles": ["admin"], "status": 200}
-
-CASE {"ac": "AC3", "case": "token_version_bumped", "role_version": 1, "sessions_revoked": 0, "token_version": 2}
-
-CASE {"ac": "AC3", "case": "session_still_active", "revoked_at": "None"}
-
-CASE {"ac": "AC3", "case": "token_version_gate", "code": "TOKEN_VERSION_MISMATCH", "status": 401}
-.
-CASE {"ac": "AC3", "case": "refresh_without_version_change", "status": 200, "token_version": 1}
-
-CASE {"ac": "AC3", "case": "refresh_matrix_role_change", "has_rv": false, "roles": ["admin"], "status": 200, "token_version": 2}
-
-CASE {"ac": "AC3", "case": "refresh_token_version_matches_db", "db_tv": 2, "old_access": 401, "refresh_status": 200, "refreshed_tv": 2, "roles": ["admin"]}
-
-CASE {"ac": "AC3", "case": "refresh_matrix_force_logout", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC3", "case": "refresh_matrix_auto_trigger", "code": "SESSION_REVOKED", "status": 401, "trigger": "password_changed"}
-.
-tests\test_ac4_ip_masking.py 
-CASE {"ac": "AC4", "case": "sessions_list", "masked_ips": ["10.20.30.x", "2001:db8:abcd::x"], "status": 200, "total": 3}
-
-CASE {"ac": "AC4", "case": "raw_values_absent", "ipv4_full": false, "ipv6_fourth_segment": false, "mapped_full": false}
-.
-CASE {"ac": "AC4", "case": "xff_ignored_when_trust_disabled", "spoof_ignored": true, "spoofed_ip": "203.0.113.77", "status": 200, "stored_ip": "testclient"}
-.
-CASE {"ac": "AC4", "case": "db_ipv4_masked", "full_ip_absent": true, "stored_ip": "10.20.30.x"}
-.
-CASE {"ac": "AC4", "case": "db_ipv6_masked", "fourth_segment_absent": true, "stored_ip": "2001:db8:abcd::x"}
-.
-CASE {"ac": "AC4", "case": "list_returns_stored_value", "listed_ip": "10.20.30.x", "same": true, "stored_ip": "10.20.30.x"}
-.
-CASE {"ac": "AC4", "case": "non_ip_literal_stored", "length_ok": true, "stored_ip": "testclient"}
-.
-tests\test_ac5_expiry.py 
-CASE {"ac": "AC5", "case": "expired_access_token", "code": "TOKEN_EXPIRED", "status": 401}
-
-CASE {"ac": "AC5", "case": "revoked_access_token", "code": "SESSION_REVOKED", "codes_distinct": true, "status": 401}
-.
-tests\test_ac6_auto_triggers.py 
-CASE {"ac": "AC6", "body": {"changed": true, "reason": "password_changed", "revoked_sessions": 2, "token_version": 2}, "case": "password_changed", "status": 200}
-
-CASE {"ac": "AC6", "case": "password_changed_db_state", "is_active": true, "revoke_reasons": ["password_changed"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "4add2c0c-3205-4f7e-a118-95f27f010e79"}
-
-CASE {"ac": "AC6", "case": "password_changed_old_access", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "password_changed_old_refresh", "code": "SESSION_REVOKED", "status": 401}
-.
-CASE {"ac": "AC6", "body": {"reason": "totp_disabled", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_disabled", "status": 200}
-
-CASE {"ac": "AC6", "case": "totp_disabled_db_state", "is_active": true, "revoke_reasons": ["totp_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "325971fa-6eda-4c3b-afd0-8ddacf1cb531"}
-
-CASE {"ac": "AC6", "case": "totp_disabled_old_access", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "totp_disabled_old_refresh", "code": "SESSION_REVOKED", "status": 401}
-.
-CASE {"ac": "AC6", "body": {"reason": "totp_reset", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_reset", "status": 200}
-
-CASE {"ac": "AC6", "case": "totp_reset_db_state", "is_active": true, "revoke_reasons": ["totp_reset"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "8c896ab0-4edd-4ed3-9240-745db4d08ed5"}
-
-CASE {"ac": "AC6", "case": "totp_reset_old_access", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "totp_reset_old_refresh", "code": "SESSION_REVOKED", "status": 401}
-.
-CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_locked", "revoked_sessions": 2, "token_version": 2, "user_id": "cb6f0c0e-6be5-4e87-ae19-5c3edaaf8b76"}, "case": "user_locked", "status": 200}
-
-CASE {"ac": "AC6", "case": "user_locked_db_state", "is_active": false, "revoke_reasons": ["user_locked"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "cb6f0c0e-6be5-4e87-ae19-5c3edaaf8b76"}
-
-CASE {"ac": "AC6", "case": "user_locked_old_access", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "user_locked_old_refresh", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "user_locked_login", "code": "USER_DISABLED", "status": 401}
-.
-CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_disabled", "revoked_sessions": 2, "token_version": 2, "user_id": "39c2e975-dde9-4f6a-b3a3-09a201a829ef"}, "case": "user_disabled", "status": 200}
-
-CASE {"ac": "AC6", "case": "user_disabled_db_state", "is_active": false, "revoke_reasons": ["user_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "39c2e975-dde9-4f6a-b3a3-09a201a829ef"}
-
-CASE {"ac": "AC6", "case": "user_disabled_old_access", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "user_disabled_old_refresh", "code": "SESSION_REVOKED", "status": 401}
-
-CASE {"ac": "AC6", "case": "user_disabled_login", "code": "USER_DISABLED", "status": 401}
-.
-CASE {"ac": "AC6", "case": "refresh_rotated", "status": 200}
-
-CASE {"ac": "AC6", "case": "refresh_replay_rejected", "code": "INVALID_REFRESH_TOKEN", "status": 401}
-
-CASE {"ac": "AC6", "case": "rotated_refresh_still_valid", "status": 200}
-.
-
-============================= 23 passed in 5.52s ==============================
+============================= 26 passed in 7.07s ==============================
 
 EXIT=0
