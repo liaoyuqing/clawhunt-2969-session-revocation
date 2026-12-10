@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.models import AuthSession, User
 from app.security import decode_token
-from helpers import ADMIN_EMAIL, STAFF_EMAIL, auth, login, record
+from helpers import ADMIN_EMAIL, DEMO_SECRET, STAFF_EMAIL, auth, login, record
 
 
 def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, seeded, db):
@@ -169,22 +169,22 @@ def test_refresh_version_matrix(client, seeded):
 
     staff_again = login(client, STAFF_EMAIL, ip="10.20.30.23", ua="AC3-Matrix-Staff-2")
     assert staff_again.status_code == 200, staff_again.text
-    reset = client.post(
-        f"/api/iam/users/{staff_id}/reset-password",
-        json={"new_password": "M4trix-Reset-Pass"},
-        headers=auth(admin_token),
+    change = client.post(
+        "/api/iam/me/password",
+        json={"current_password": DEMO_SECRET, "new_password": "M4trix-Reset-Pass"},
+        headers=auth(staff_again.json()["access_token"]),
     )
-    assert reset.status_code == 200, reset.text
-    after_reset = client.post(
+    assert change.status_code == 200, change.text
+    after_change = client.post(
         "/api/iam/auth/refresh",
         json={"refresh_token": staff_again.json()["refresh_token"]},
     )
     record(
         "AC3",
         "refresh_matrix_auto_trigger",
-        status=after_reset.status_code,
-        code=after_reset.json().get("code"),
-        trigger="password_reset",
+        status=after_change.status_code,
+        code=after_change.json().get("code"),
+        trigger="password_changed",
     )
-    assert after_reset.status_code == 401
-    assert after_reset.json()["code"] == "SESSION_REVOKED"
+    assert after_change.status_code == 401
+    assert after_change.json()["code"] == "SESSION_REVOKED"
