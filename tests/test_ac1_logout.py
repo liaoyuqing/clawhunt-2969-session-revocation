@@ -5,13 +5,18 @@ from pathlib import Path
 
 import jwt
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.config import get_settings
 from app.models import AuthEvent, AuthSession, utcnow
 from app.redis_store import get_store
 from app.security import decode_token
-from app.services.revocation import blacklist_access_jti, revoked_jti_key, session_state_key
+from app.services.revocation import (
+    blacklist_access_jti,
+    cache_session_state,
+    revoked_jti_key,
+    session_state_key,
+)
 from helpers import ADMIN_EMAIL, auth, login, record
 
 FORBIDDEN_DEFAULT_SECRET = "dev-only-" + "secret-change-me"
@@ -206,3 +211,34 @@ def test_forged_token_logout_never_touches_blacklist(client, seeded):
     assert body.get("code") in ("INVALID_TOKEN", "UNAUTHENTICATED")
     assert after == before
     assert get_store().exists(revoked_jti_key(claims["jti"])) is False
+
+def test_negative_cache_cannot_delay_revocation(client, seeded, db):
+    resp = login(client, ADMIN_EMAIL, ip="10.20.30.8", ua="AC1-Negative-Cache")
+    assert resp.status_code == 200, resp.text
+    payload = resp.json()
+    access = payload["access_token"]
+    sid = payload["session_id"]
+
+    row = db.get(AuthSession, sid)
+    # A stale negative entry: filled before the revocation, never invalidated.
+    cache_session_state(sid, False, row.expires_at)
+    stale = get_store().get(session_state_key(sid)) is not None
+
+    # Revoke straight in the database, bypassing the service layer so no
+    # cache invalidation runs (simulates a path that forgot it).
+    db.execute(update(AuthSession).where(AuthSession.id == sid).values(revoked_at=utcnow(), revoke_reason="manual_db"))
+    db.commit()
+    db.expire_all()
+
+    again = client.get("/api/iam/me", headers=auth(access))
+    body = again.json()
+    record(
+        "AC1",
+        "negative_cache_cannot_delay_revocation",
+        status=again.status_code,
+        code=body.get("code"),
+        stale_cache=stale,
+    )
+    assert stale is True, "expected a cached negative entry before the update"
+    assert again.status_code == 401
+    assert body["code"] == "SESSION_REVOKED"

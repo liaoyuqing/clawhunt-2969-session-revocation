@@ -3,7 +3,9 @@ from __future__ import annotations
 import os
 import secrets
 
-os.environ["DATABASE_URL"] = "sqlite+pysqlite://"
+# setdefault so the same suite can run against PostgreSQL 16
+# (DATABASE_URL=postgresql+psycopg://... pytest tests).
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite://")
 os.environ["JWT_SECRET"] = "unit-test-" + secrets.token_urlsafe(32)
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["ACCESS_TTL_SECONDS"] = "300"

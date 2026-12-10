@@ -15,6 +15,5 @@ CASE {"ac": "AC4", "case": "list_returns_stored_value", "listed_ip": "10.20.30.x
 .
 CASE {"ac": "AC4", "case": "non_ip_literal_stored", "length_ok": true, "stored_ip": "testclient"}
 .
-6 passed in 0.20s
 
 EXIT=0

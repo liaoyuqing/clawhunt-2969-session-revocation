@@ -39,7 +39,13 @@ def get_session_state(db: Session, session_id: str) -> dict[str, Any] | None:
     key = session_state_key(session_id)
     raw = store.get(key)
     if raw:
-        return loads(raw)
+        cached = loads(raw)
+        # Only a positive "revoked" fact is authoritative from cache. A cached
+        # "not revoked" must never hide a revocation that landed in the DB after
+        # the cache was filled (for example a path that forgot to invalidate),
+        # so negative hits fall through to the database and refill the cache.
+        if cached.get("revoked"):
+            return cached
     row = db.get(AuthSession, session_id)
     if row is None:
         return None
