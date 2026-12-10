@@ -52,6 +52,6 @@ def get_settings() -> Settings:
         session_cache_ttl_seconds=_int("SESSION_CACHE_TTL_SECONDS", 60),
         bcrypt_rounds=_int("BCRYPT_ROUNDS", 12),
         redis_url=os.environ.get("REDIS_URL") or None,
-        trust_proxy_headers=_bool("TRUST_PROXY_HEADERS", True),
+        trust_proxy_headers=_bool("TRUST_PROXY_HEADERS", False),
         auto_create_tables=_bool("AUTO_CREATE_TABLES", True),
     )

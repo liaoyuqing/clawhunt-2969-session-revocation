@@ -7,6 +7,7 @@ os.environ["JWT_SECRET"] = "test-only-secret"
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["ACCESS_TTL_SECONDS"] = "300"
 os.environ["AUTO_CREATE_TABLES"] = "false"
+os.environ["TRUST_PROXY_HEADERS"] = "true"  # test-only: AC4 forges X-Forwarded-For
 
 import pytest
 from fastapi.testclient import TestClient

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+import os
 
+from app.config import get_settings
+from app.db import SessionLocal
+from app.models import AuthSession
 from helpers import STAFF_EMAIL, auth, login, record
 
 RAW_V4 = "10.20.30.5"
 RAW_V6 = "2001:db8:abcd:1234:5678:90ab:cdef:1234"
 RAW_MAPPED = "::ffff:10.20.30.9"
+SPOOFED_IP = "203.0.113.77"
 
 
 def test_session_list_masks_ip_after_third_segment(client, seeded):
@@ -40,3 +45,30 @@ def test_session_list_masks_ip_after_third_segment(client, seeded):
     assert not any(raw_present.values())
     for item in body["sessions"]:
         assert item["ip"].endswith(".x") or item["ip"].endswith("::x")
+
+
+def test_spoofed_forwarded_for_ignored_when_trust_disabled(client, seeded):
+    os.environ["TRUST_PROXY_HEADERS"] = "false"
+    get_settings.cache_clear()
+    try:
+        resp = login(client, STAFF_EMAIL, ip=SPOOFED_IP, ua="Spoof-Device")
+        assert resp.status_code == 200, resp.text
+        db = SessionLocal()
+        try:
+            row = db.get(AuthSession, resp.json()["session_id"])
+            stored_ip = row.ip
+        finally:
+            db.close()
+        record(
+            "AC4",
+            "xff_ignored_when_trust_disabled",
+            status=resp.status_code,
+            spoofed_ip=SPOOFED_IP,
+            stored_ip=stored_ip,
+            spoof_ignored=stored_ip != SPOOFED_IP,
+        )
+        assert stored_ip != SPOOFED_IP
+        assert stored_ip == "testclient"
+    finally:
+        os.environ["TRUST_PROXY_HEADERS"] = "true"
+        get_settings.cache_clear()

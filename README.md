@@ -65,7 +65,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | `SESSION_CACHE_TTL_SECONDS` | `60` | session 吊销状态 Redis 缓存时长 |
 | `REDIS_URL` | 空 | 为空时使用进程内 Redis 语义 mock；生产指向真实 Redis |
 | `BCRYPT_ROUNDS` | `12` | 测试环境用 4 加速 |
-| `TRUST_PROXY_HEADERS` | `true` | 是否信任网关写入的 `X-Forwarded-For` |
+| `TRUST_PROXY_HEADERS` | `false` | 是否信任网关写入的 `X-Forwarded-For`；仅在可信网关会覆写该头时显式设为 `true` |
 | `AUTO_CREATE_TABLES` | `true` | 启动时是否自动建表（生产建议关闭并走 Alembic） |
 
 ## 接口
@@ -96,7 +96,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
 | AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销，全程无重新登录 | `reports/ac3-role-change.log` |
-| AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值 | `reports/ac4-ip-masking.log` |
+| AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库 | `reports/ac4-ip-masking.log` |
 | 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
 | 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401 | `reports/ac6-auto-triggers.log` |
 
@@ -152,7 +152,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 
 - 未配置 `REDIS_URL` 时使用**进程内** Redis 语义实现（`app/redis_store.py` 的 `InMemoryRedis`，`setex/get/exists/delete/ttl`，带过期）。该实现只在单进程/开发环境成立；多实例部署必须配置真实 `REDIS_URL`，否则吊销状态与 jti 黑名单不跨进程共享，“60 秒内收敛”也不成立。
 - 测试只使用内存 SQLite 与进程内 Redis，不需要外部数据库或 Redis 服务；未在 CI 连接真实 PostgreSQL / Redis，PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
-- `TRUST_PROXY_HEADERS` 默认 `true`（信任 `X-Forwarded-For`）。直连公网部署必须设为 `false`，或由可信网关覆盖该头；否则客户端可伪造来源 IP，会话列表的 IP 脱敏结果也会被伪造。
+- `TRUST_PROXY_HEADERS` 默认 `false`，不信任客户端可写的 `X-Forwarded-For`，伪造头不生效；只有服务部署在可信网关之后、且网关会覆写该头时才显式设为 `true`。测试环境为复现多来源 IP 用例在 `tests/conftest.py` 中单独开启。
 - 角色到权限点是静态映射（`admin` / `staff`），真实平台应接入权限中心；本单只覆盖接口与吊销语义。
 - TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。
 - access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。

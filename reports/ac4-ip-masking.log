@@ -5,6 +5,8 @@ CASE {"ac": "AC4", "case": "sessions_list", "masked_ips": ["10.20.30.x", "2001:d
 
 CASE {"ac": "AC4", "case": "raw_values_absent", "ipv4_full": false, "ipv6_fourth_segment": false, "mapped_full": false}
 .
-1 passed in 0.18s
+CASE {"ac": "AC4", "case": "xff_ignored_when_trust_disabled", "spoof_ignored": true, "spoofed_ip": "203.0.113.77", "status": 200, "stored_ip": "testclient"}
+.
+2 passed in 0.39s
 
 EXIT=0
