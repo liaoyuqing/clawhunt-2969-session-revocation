@@ -3,7 +3,7 @@
 {"ac": "ac1", "case": "no_default_secret", "evidence": "reports/ac1-logout.log", "needle_count": 0, "scanned": 18}
 {"ac": "ac1", "case": "login", "evidence": "reports/ac1-logout.log", "status": 200}
 {"ac": "ac1", "case": "me_before_logout", "email": "admin@example.com", "evidence": "reports/ac1-logout.log", "status": 200}
-{"ac": "ac1", "body": {"reason": "logout", "revoked": true, "session_id": "4b8b5772-e7eb-48bf-86e0-1481695c9669"}, "case": "logout", "evidence": "reports/ac1-logout.log", "status": 200}
+{"ac": "ac1", "body": {"reason": "logout", "revoked": true, "session_id": "1776bf52-2884-45f4-a808-9c569f44db52"}, "case": "logout", "evidence": "reports/ac1-logout.log", "status": 200}
 {"ac": "ac1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "evidence": "reports/ac1-logout.log", "pass_": true, "status": 401}
 {"ac": "ac1", "case": "db_state", "event_reason": "logout", "evidence": "reports/ac1-logout.log", "jti_blacklisted": true, "revoke_reason": "logout", "revoked_at": true}
 {"ac": "ac1", "cache_cleared": true, "case": "logout_without_cache", "code": "SESSION_REVOKED", "evidence": "reports/ac1-logout.log", "status": 401}
@@ -11,15 +11,15 @@
 {"ac": "ac1", "case": "ac_result", "cases": 10, "evidence": "reports/ac1-logout.log", "exit_code": 0, "passed": true}
 {"ac": "ac2", "case": "staff_sessions_created", "count": 3, "evidence": "reports/ac2-force-logout.log"}
 {"ac": "ac2", "case": "staff_calls_force_logout", "code": "PERMISSION_DENIED", "evidence": "reports/ac2-force-logout.log", "status": 403}
-{"ac": "ac2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "dd55b4c4-f2a4-4187-8b8d-f59f67518cdd"}, "case": "admin_force_logout", "evidence": "reports/ac2-force-logout.log", "status": 200}
-{"ac": "ac2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "50ae2018-03ec-40ab-b127-cd774d1b295c", "status": 401}
-{"ac": "ac2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "ebe6806f-c5a9-4914-8a4d-d38f82f6d16f", "status": 401}
-{"ac": "ac2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "a9171068-aec3-4175-9305-bdc6cdd18342", "status": 401}
+{"ac": "ac2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "66e4fdbd-d0cc-4e4c-91fa-b56a597459e1"}, "case": "admin_force_logout", "evidence": "reports/ac2-force-logout.log", "status": 200}
+{"ac": "ac2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "7989eb2f-a172-4ae2-b3cb-3461edf87fea", "status": 401}
+{"ac": "ac2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "e8f4347b-7daf-40f1-9ad6-d3271c413645", "status": 401}
+{"ac": "ac2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "session_id": "348ce6eb-9449-4bed-a306-d340a668b274", "status": 401}
 {"ac": "ac2", "case": "old_access_after_force_logout", "code": "SESSION_REVOKED", "evidence": "reports/ac2-force-logout.log", "status": 401}
 {"ac": "ac2", "case": "db_sessions_revoked", "evidence": "reports/ac2-force-logout.log", "revoked_sessions": 3, "token_version": 2, "total_sessions": 3}
 {"ac": "ac2", "case": "ac_result", "cases": 8, "evidence": "reports/ac2-force-logout.log", "exit_code": 0, "passed": true}
 {"ac": "ac3", "case": "me_before_role_change", "evidence": "reports/ac3-role-change.log", "roles": ["staff"], "status": 200}
-{"ac": "ac3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "91e194f2-c514-49da-b093-33e168640b2a"}, "case": "role_change", "evidence": "reports/ac3-role-change.log", "status": 200}
+{"ac": "ac3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "21abc309-bbe6-425a-b2c7-0a710a27463c"}, "case": "role_change", "evidence": "reports/ac3-role-change.log", "status": 200}
 {"ac": "ac3", "case": "old_access_rejected", "code": "TOKEN_VERSION_MISMATCH", "evidence": "reports/ac3-role-change.log", "status": 401}
 {"ac": "ac3", "case": "refresh_after_role_change", "evidence": "reports/ac3-role-change.log", "roles": ["admin"], "status": 200}
 {"ac": "ac3", "case": "new_access_claims", "evidence": "reports/ac3-role-change.log", "role_version": 1, "roles": ["admin"], "token_version": 2}
@@ -36,29 +36,33 @@
 {"ac": "ac4", "case": "sessions_list", "evidence": "reports/ac4-ip-masking.log", "masked_ips": ["10.20.30.x", "2001:db8:abcd::x"], "status": 200, "total": 3}
 {"ac": "ac4", "case": "raw_values_absent", "evidence": "reports/ac4-ip-masking.log", "ipv4_full": false, "ipv6_fourth_segment": false, "mapped_full": false}
 {"ac": "ac4", "case": "xff_ignored_when_trust_disabled", "evidence": "reports/ac4-ip-masking.log", "spoof_ignored": true, "spoofed_ip": "203.0.113.77", "status": 200, "stored_ip": "testclient"}
-{"ac": "ac4", "case": "ac_result", "cases": 3, "evidence": "reports/ac4-ip-masking.log", "exit_code": 0, "passed": true}
+{"ac": "ac4", "case": "db_ipv4_masked", "evidence": "reports/ac4-ip-masking.log", "full_ip_absent": true, "stored_ip": "10.20.30.x"}
+{"ac": "ac4", "case": "db_ipv6_masked", "evidence": "reports/ac4-ip-masking.log", "fourth_segment_absent": true, "stored_ip": "2001:db8:abcd::x"}
+{"ac": "ac4", "case": "list_returns_stored_value", "evidence": "reports/ac4-ip-masking.log", "listed_ip": "10.20.30.x", "same": true, "stored_ip": "10.20.30.x"}
+{"ac": "ac4", "case": "non_ip_literal_stored", "evidence": "reports/ac4-ip-masking.log", "length_ok": true, "stored_ip": "testclient"}
+{"ac": "ac4", "case": "ac_result", "cases": 7, "evidence": "reports/ac4-ip-masking.log", "exit_code": 0, "passed": true}
 {"ac": "ac5", "case": "expired_access_token", "code": "TOKEN_EXPIRED", "evidence": "reports/ac5-token-expiry.log", "status": 401}
 {"ac": "ac5", "case": "revoked_access_token", "code": "SESSION_REVOKED", "codes_distinct": true, "evidence": "reports/ac5-token-expiry.log", "status": 401}
 {"ac": "ac5", "case": "ac_result", "cases": 2, "evidence": "reports/ac5-token-expiry.log", "exit_code": 0, "passed": true}
 {"ac": "ac6", "body": {"changed": true, "reason": "password_changed", "revoked_sessions": 2, "token_version": 2}, "case": "password_changed", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
-{"ac": "ac6", "case": "password_changed_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": true, "revoke_reasons": ["password_changed"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "b72f6440-aedc-4bdf-bc2b-14c2e348bd33"}
+{"ac": "ac6", "case": "password_changed_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": true, "revoke_reasons": ["password_changed"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "134db956-efea-424d-a537-da9a44d3e8f2"}
 {"ac": "ac6", "case": "password_changed_old_access", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "password_changed_old_refresh", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "body": {"reason": "totp_disabled", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_disabled", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
-{"ac": "ac6", "case": "totp_disabled_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": true, "revoke_reasons": ["totp_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "fe50ad1b-32dc-48c1-b31e-ce8dddc0229b"}
+{"ac": "ac6", "case": "totp_disabled_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": true, "revoke_reasons": ["totp_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "a00c860a-ef2b-4a63-9b0d-43ef85317b7c"}
 {"ac": "ac6", "case": "totp_disabled_old_access", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "totp_disabled_old_refresh", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "body": {"reason": "totp_reset", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_reset", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
-{"ac": "ac6", "case": "totp_reset_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": true, "revoke_reasons": ["totp_reset"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "f0e9d48d-a0f4-465c-9f04-390d650de464"}
+{"ac": "ac6", "case": "totp_reset_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": true, "revoke_reasons": ["totp_reset"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "995eb602-c809-47ff-ae60-f89a8b03a57f"}
 {"ac": "ac6", "case": "totp_reset_old_access", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "totp_reset_old_refresh", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
-{"ac": "ac6", "body": {"is_active": false, "reason": "user_locked", "revoked_sessions": 2, "token_version": 2, "user_id": "ea420b4c-5192-467d-9b45-9f1c6f150b5a"}, "case": "user_locked", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
-{"ac": "ac6", "case": "user_locked_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": false, "revoke_reasons": ["user_locked"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "ea420b4c-5192-467d-9b45-9f1c6f150b5a"}
+{"ac": "ac6", "body": {"is_active": false, "reason": "user_locked", "revoked_sessions": 2, "token_version": 2, "user_id": "47a0e175-56f1-4d8b-b90f-04a7698899f3"}, "case": "user_locked", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
+{"ac": "ac6", "case": "user_locked_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": false, "revoke_reasons": ["user_locked"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "47a0e175-56f1-4d8b-b90f-04a7698899f3"}
 {"ac": "ac6", "case": "user_locked_old_access", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "user_locked_old_refresh", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "user_locked_login", "code": "USER_DISABLED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
-{"ac": "ac6", "body": {"is_active": false, "reason": "user_disabled", "revoked_sessions": 2, "token_version": 2, "user_id": "9274fda3-deaa-4e3b-a125-813b05c7c0f3"}, "case": "user_disabled", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
-{"ac": "ac6", "case": "user_disabled_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": false, "revoke_reasons": ["user_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "9274fda3-deaa-4e3b-a125-813b05c7c0f3"}
+{"ac": "ac6", "body": {"is_active": false, "reason": "user_disabled", "revoked_sessions": 2, "token_version": 2, "user_id": "fe6088de-82ce-420b-aa7f-6980d3613898"}, "case": "user_disabled", "evidence": "reports/ac6-auto-triggers.log", "status": 200}
+{"ac": "ac6", "case": "user_disabled_db_state", "evidence": "reports/ac6-auto-triggers.log", "is_active": false, "revoke_reasons": ["user_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "fe6088de-82ce-420b-aa7f-6980d3613898"}
 {"ac": "ac6", "case": "user_disabled_old_access", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "user_disabled_old_refresh", "code": "SESSION_REVOKED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}
 {"ac": "ac6", "case": "user_disabled_login", "code": "USER_DISABLED", "evidence": "reports/ac6-auto-triggers.log", "status": 401}

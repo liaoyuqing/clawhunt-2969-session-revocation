@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import AuthError
 from ..models import AuthEvent, User, new_id
+from .ipmask import mask_ip
 from .revocation import revoke_all_sessions
 
 PASSWORD_CHANGED = "password_changed"
@@ -53,7 +54,7 @@ def _revoke_everything(db: Session, user: User, reason: str, actor_id: str | Non
                 "token_version": user.token_version,
                 "must_relogin": True,
             },
-            ip=ip,
+            ip=mask_ip(ip),
             created_by=actor_id or user.id,
         )
     )

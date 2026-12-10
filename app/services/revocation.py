@@ -11,6 +11,7 @@ from ..config import get_settings
 from ..models import AuthEvent, AuthSession, User, new_id, utcnow
 from ..redis_store import dumps, get_store, loads
 from ..security import ensure_utc
+from .ipmask import mask_ip
 
 SESSION_STATE_KEY = "session:state:{sid}"
 REVOKED_JTI_KEY = "session:revoked_jti:{jti}"
@@ -96,7 +97,7 @@ def revoke_session(
             event_type="session_revoked",
             reason_code=reason,
             detail={"revoked_by": actor_id},
-            ip=ip,
+            ip=mask_ip(ip),
             created_by=actor_id,
         )
     )

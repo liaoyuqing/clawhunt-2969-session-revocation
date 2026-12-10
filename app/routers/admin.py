@@ -9,6 +9,7 @@ from ..errors import AuthError
 from ..models import AuthEvent, User, new_id, utcnow
 from ..schemas import ResetPasswordRequest, RoleUpdateRequest
 from ..security import ROLE_PERMISSIONS, hash_password
+from ..services.ipmask import mask_ip
 from ..services.revocation import revoke_all_sessions
 from ..services.session_events import on_password_reset, on_user_disabled, on_user_locked
 
@@ -74,7 +75,7 @@ def update_roles(
                 "role_version": target.role_version,
                 "token_version": target.token_version,
             },
-            ip=client_ip(request),
+            ip=mask_ip(client_ip(request)),
             created_by=ctx.user.id,
         )
     )

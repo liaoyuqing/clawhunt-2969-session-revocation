@@ -104,7 +104,53 @@ def _case(name: str, resp, expected: int, code: str | None = None, **extra) -> d
 _current_ac = ["AC0"]
 
 
+def _production_gate_case() -> None:
+    saved = {
+        "APP_ENV": os.environ.get("APP_ENV"),
+        "DATABASE_URL": os.environ.get("DATABASE_URL"),
+        "REDIS_URL": os.environ.get("REDIS_URL"),
+    }
+    raised = False
+    message = ""
+    try:
+        os.environ["APP_ENV"] = "production"
+        os.environ["DATABASE_URL"] = "postgresql+psycopg://selfcheck.invalid/iam"
+        os.environ.pop("REDIS_URL", None)
+        get_settings.cache_clear()
+        try:
+            get_settings()
+        except RuntimeError as exc:
+            raised = True
+            message = str(exc)
+        assert raised, "production without REDIS_URL must not start"
+        assert "REDIS_URL" in message, message
+
+        os.environ["APP_ENV"] = "development"
+        os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
+        os.environ.pop("REDIS_URL", None)
+        get_settings.cache_clear()
+        development_ok = get_settings().app_env == "development"
+        assert development_ok
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        get_settings.cache_clear()
+    payload = {
+        "ac": "AC1",
+        "case": "production_requires_redis",
+        "raised": raised,
+        "env": "production",
+        "development_ok": development_ok,
+        "message_contains_redis_url": "REDIS_URL" in message,
+    }
+    print("CASE " + json.dumps(payload, ensure_ascii=False, sort_keys=True))
+
+
 def main() -> int:
+    _production_gate_case()
     Base.metadata.create_all(bind=engine)
     get_store().flushdb()
     ids = _seed()

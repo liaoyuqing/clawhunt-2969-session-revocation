@@ -10,7 +10,6 @@ from ..errors import AuthError
 from ..models import AuthSession, utcnow
 from ..schemas import ChangePasswordRequest
 from ..security import ensure_utc, hash_password, verify_password
-from ..services.ipmask import mask_ip
 from ..services.revocation import revoke_session
 from ..services.session_events import on_password_changed, on_totp_disabled, on_totp_reset
 
@@ -60,7 +59,7 @@ def list_sessions(ctx: AuthContext = Depends(get_auth), db: Session = Depends(ge
         {
             "id": row.id,
             "device": row.user_agent or "unknown",
-            "ip": mask_ip(row.ip),
+            "ip": row.ip,
             "last_active_at": _iso(row.last_seen_at),
             "created_at": _iso(row.created_at),
             "current": row.id == ctx.session_id,

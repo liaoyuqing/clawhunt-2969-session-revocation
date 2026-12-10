@@ -7,6 +7,14 @@ CASE {"ac": "AC4", "case": "raw_values_absent", "ipv4_full": false, "ipv6_fourth
 .
 CASE {"ac": "AC4", "case": "xff_ignored_when_trust_disabled", "spoof_ignored": true, "spoofed_ip": "203.0.113.77", "status": 200, "stored_ip": "testclient"}
 .
-2 passed in 0.13s
+CASE {"ac": "AC4", "case": "db_ipv4_masked", "full_ip_absent": true, "stored_ip": "10.20.30.x"}
+.
+CASE {"ac": "AC4", "case": "db_ipv6_masked", "fourth_segment_absent": true, "stored_ip": "2001:db8:abcd::x"}
+.
+CASE {"ac": "AC4", "case": "list_returns_stored_value", "listed_ip": "10.20.30.x", "same": true, "stored_ip": "10.20.30.x"}
+.
+CASE {"ac": "AC4", "case": "non_ip_literal_stored", "length_ok": true, "stored_ip": "testclient"}
+.
+6 passed in 0.20s
 
 EXIT=0

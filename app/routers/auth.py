@@ -22,6 +22,7 @@ from ..security import (
     sha256_hex,
     verify_password,
 )
+from ..services.ipmask import mask_ip
 from ..services.revocation import blacklist_access_jti, revoke_session
 
 router = APIRouter(prefix="/api/iam/auth", tags=["auth"])
@@ -66,7 +67,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
         created_by=user.id,
         user_id=user.id,
         refresh_token_hash="pending",
-        ip=client_ip(request),
+        ip=mask_ip(client_ip(request)),
         user_agent=(request.headers.get("user-agent") or "")[:400] or None,
         last_seen_at=now,
         expires_at=now + timedelta(seconds=get_settings().refresh_ttl_seconds),
@@ -94,7 +95,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
 
 
 @router.post("/refresh")
-def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> dict:
+def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db)) -> dict:
     try:
         claims = decode_token(body.refresh_token, "refresh")
     except TokenError as exc:
@@ -121,6 +122,7 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> dict:
     new_refresh, _ = create_refresh_token(user, session.id, session.expires_at)
     session.refresh_token_hash = sha256_hex(new_refresh)
     session.last_seen_at = now
+    session.ip = mask_ip(client_ip(request))
     db.commit()
     return _token_payload(user, session, access_token, new_refresh)
 

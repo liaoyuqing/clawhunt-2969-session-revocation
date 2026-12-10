@@ -72,3 +72,57 @@ def test_spoofed_forwarded_for_ignored_when_trust_disabled(client, seeded):
     finally:
         os.environ["TRUST_PROXY_HEADERS"] = "true"
         get_settings.cache_clear()
+
+
+def _stored_ip(session_id: str) -> str:
+    db = SessionLocal()
+    try:
+        row = db.get(AuthSession, session_id)
+        return row.ip
+    finally:
+        db.close()
+
+
+def test_login_stores_masked_ipv4(client, seeded):
+    resp = login(client, STAFF_EMAIL, ip="10.20.30.41", ua="DB-IPv4")
+    assert resp.status_code == 200, resp.text
+    stored = _stored_ip(resp.json()["session_id"])
+    record("AC4", "db_ipv4_masked", stored_ip=stored, full_ip_absent="10.20.30.41" not in stored)
+    assert stored == "10.20.30.x"
+    assert "10.20.30.41" not in stored
+
+
+def test_login_stores_masked_ipv6(client, seeded):
+    resp = login(client, STAFF_EMAIL, ip=RAW_V6, ua="DB-IPv6")
+    assert resp.status_code == 200, resp.text
+    stored = _stored_ip(resp.json()["session_id"])
+    record("AC4", "db_ipv6_masked", stored_ip=stored, fourth_segment_absent="2001:db8:abcd:1234" not in stored)
+    assert stored == "2001:db8:abcd::x"
+    assert "2001:db8:abcd:1234" not in stored
+
+
+def test_sessions_list_returns_stored_masked_value(client, seeded):
+    first = login(client, STAFF_EMAIL, ip="10.20.30.42", ua="DB-List")
+    assert first.status_code == 200, first.text
+    stored = _stored_ip(first.json()["session_id"])
+    resp = client.get("/api/iam/me/sessions", headers=auth(first.json()["access_token"]))
+    assert resp.status_code == 200, resp.text
+    current = [item for item in resp.json()["sessions"] if item["id"] == first.json()["session_id"]][0]
+    record("AC4", "list_returns_stored_value", stored_ip=stored, listed_ip=current["ip"], same=stored == current["ip"])
+    assert current["ip"] == stored
+    assert current["ip"] == "10.20.30.x"
+
+
+def test_non_ip_host_stored_as_truncated_literal(client, seeded):
+    os.environ["TRUST_PROXY_HEADERS"] = "false"
+    get_settings.cache_clear()
+    try:
+        resp = login(client, STAFF_EMAIL, ip=SPOOFED_IP, ua="DB-Literal")
+        assert resp.status_code == 200, resp.text
+        stored = _stored_ip(resp.json()["session_id"])
+        record("AC4", "non_ip_literal_stored", stored_ip=stored, length_ok=len(stored) <= 45)
+        assert stored == "testclient"
+        assert len(stored) <= 45
+    finally:
+        os.environ["TRUST_PROXY_HEADERS"] = "true"
+        get_settings.cache_clear()
