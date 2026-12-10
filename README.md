@@ -113,7 +113,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `TOKEN_VERSION_MISMATCH`；旧 refresh 200，换发 claims `roles=["admin"]`、`tv=2` 的 access（**不含 `rv`**），`/api/iam/me` 200；用户 `token_version` 1→2、`role_version` 列保持 1 但不进 token、session 未吊销；`test_refresh_version_matrix` 覆盖无版本变更 refresh 200、角色变更后 refresh 200、强制下线/改密后 refresh 401；`test_role_downgrade_refresh_loses_admin` 钉住「不提权」：admin→staff 后旧 refresh 200 换发 `roles=["staff"]`、`tv=3` 的 access，`/api/iam/me` 返回 staff，再用它调管理端角色接口 403 `PERMISSION_DENIED`；`test_role_change_rejects_old_access_with_warm_session_cache` 钉住缓存无关性：先 GET /me 预热缓存，改角色后同一旧 access 仍 401 `TOKEN_VERSION_MISMATCH`，而缓存里 `revoked` 仍为 false（tv 不进会话缓存，`app/deps.py:60-66` 回读 users） | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；登录直查 DB 只有脱敏值、无完整 IPv4/IPv6；列表直接返回库值；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库；`test_ipv6_mask_keeps_only_three_hextets` 用展开/压缩/大写/IPv4-mapped 四形态断言列表与 DB 只留 `2001:db8:abcd::x`（等价 /48、尾部 `::x`），`1234/5678/9abc/def0` 尾段不可见 | `reports/ac4-ip-masking.log` |
 | 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
-| 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401；另有 `test_refresh_replay_is_rejected`：轮换后用旧 refresh 重放返回 401 `INVALID_REFRESH_TOKEN`，新 refresh 仍可用 | `reports/ac6-auto-triggers.log` |
+| 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401；另有 `test_refresh_replay_is_rejected`（轮换后旧 refresh 重放 401、新 refresh 仍可用）、`test_concurrent_refresh_allows_exactly_one_winner`（两线程同 refresh → 状态码恰为 {200,401}，败者 `INVALID_REFRESH_TOKEN`）、`test_rotation_is_a_compare_and_swap`（同一 old 摘要第二次轮换必 False） | `reports/ac6-auto-triggers.log` |
 
 ## 一键复现
 
@@ -178,7 +178,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。
 - access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。
 - 发送邮件、审计外送、限流不在本单范围。
-- refresh 有意不校验 `tv`：会话是权威，所有必须让旧令牌失效的钩子（强制下线、改密/重置、TOTP、锁定/停用）都在同一事务吊销全部 session；角色变更按订单不吊销会话，因此旧 refresh 200 换发新角色。refresh 轮换用「服务端保存 SHA-256 摘要 + 每次替换」实现，旧 refresh 重放返回 `INVALID_REFRESH_TOKEN`（`test_refresh_replay_is_rejected`）；并发双刷新属于单会话竞态，最后一个写回者生效，不做分布式锁（超出本单范围）。
+- refresh 有意不校验 `tv`：会话是权威，所有必须让旧令牌失效的钩子（强制下线、改密/重置、TOTP、锁定/停用）都在同一事务吊销全部 session；角色变更按订单不吊销会话，因此旧 refresh 200 换发新角色。refresh 轮换用「服务端保存 SHA-256 摘要 + 单语句条件更新」实现：`UPDATE auth_sessions SET refresh_token_hash=:new, rotated_at=now, ... WHERE id=:sid AND refresh_token_hash=:old AND revoked_at IS NULL`（`app/services/session_rotation.py:rotate_refresh_token`），`rowcount==1` 才签发新令牌，否则 401 `INVALID_REFRESH_TOKEN`。因此并发双刷新只有一个 200、另一个 401（`test_concurrent_refresh_allows_exactly_one_winner`），CAS 本身由 `test_rotation_is_a_compare_and_swap` 直接钉住，不依赖分布式锁。
 
 ## 虚构样例账号
 

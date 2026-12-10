@@ -13,13 +13,13 @@ CASE {"ac": "AC1", "case": "jwt_secret_required", "missing": "RuntimeError", "sh
 .
 CASE {"ac": "AC1", "case": "production_gate", "development_ok": true, "redis_rejected": true, "sqlite_rejected": true}
 .
-CASE {"ac": "AC1", "case": "no_default_secret", "needle_count": 0, "scanned": 18}
+CASE {"ac": "AC1", "case": "no_default_secret", "needle_count": 0, "scanned": 19}
 .
 CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "ca0687b8-8f40-4ce9-b070-14241f117e4b"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "44ae3574-196b-4a38-8469-f64a164c6a28"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 
@@ -44,6 +44,6 @@ CASE {"ac": "AC1", "case": "healthz_session_store_redis", "session_store": "redi
 CASE {"ac": "AC1", "case": "production_gate_multi_worker", "message_contains_redis_url": true, "raised": true, "web_concurrency": 4}
 .
 
-============================= 11 passed in 0.34s ==============================
+============================= 11 passed in 0.41s ==============================
 
 EXIT=0

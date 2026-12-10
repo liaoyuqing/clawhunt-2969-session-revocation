@@ -24,7 +24,7 @@ CASE {"ac": "AC4", "case": "login_v4", "status": 200}
 CASE {"ac": "AC4", "case": "login_v6", "status": 200}
 CASE {"ac": "AC4", "case": "login_mapped", "status": 200}
 CASE {"ac": "AC4", "case": "sessions_list", "status": 200}
-CASE {"ac": "AC4", "case": "masked_ips", "masked_ips": ["10.20.30.x", "2001:db8:abcd::x", "10.20.31.x", "testclient"], "total": 4}
+CASE {"ac": "AC4", "case": "masked_ips", "masked_ips": ["2001:db8:abcd::x", "10.20.31.x", "10.20.30.x", "testclient"], "total": 4}
 CASE {"ac": "AC5", "case": "expiring_login", "status": 200}
 CASE {"ac": "AC5", "case": "expired_access", "code": "TOKEN_EXPIRED", "status": 401}
 CASE {"ac": "AC6", "case": "password_session", "status": 200}

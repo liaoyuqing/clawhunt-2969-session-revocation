@@ -52,6 +52,7 @@ def upgrade() -> None:
         sa.Column("ip", sa.String(64), nullable=True),
         sa.Column("user_agent", sa.String(400), nullable=True),
         sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("rotated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("revoke_reason", sa.String(40), nullable=True),

@@ -24,6 +24,7 @@ from ..security import (
 )
 from ..services.ipmask import mask_ip
 from ..services.revocation import blacklist_access_jti, revoke_session
+from ..services.session_rotation import rotate_refresh_token
 
 router = APIRouter(prefix="/api/iam/auth", tags=["auth"])
 
@@ -118,12 +119,18 @@ def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db
         raise AuthError("USER_DISABLED", "user is disabled")
 
     now = utcnow()
-    access_token, _ = create_access_token(user, session.id)
     new_refresh, _ = create_refresh_token(user, session.id, session.expires_at)
-    session.refresh_token_hash = sha256_hex(new_refresh)
-    session.last_seen_at = now
-    session.ip = mask_ip(client_ip(request))
-    db.commit()
+    rotated = rotate_refresh_token(
+        db,
+        session.id,
+        session.refresh_token_hash,
+        sha256_hex(new_refresh),
+        ip=mask_ip(client_ip(request)),
+        now=now,
+    )
+    if not rotated:
+        raise AuthError("INVALID_REFRESH_TOKEN", "refresh token does not match the session")
+    access_token, _ = create_access_token(user, session.id)
     return _token_payload(user, session, access_token, new_refresh)
 
 

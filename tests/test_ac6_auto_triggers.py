@@ -8,10 +8,18 @@ was incremented, and that the old access/refresh tokens are rejected.
 from __future__ import annotations
 
 import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
-from sqlalchemy import select
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
-from app.models import AuthSession, User
+from app.db import get_db
+from app.main import app
+from app.models import AuthSession, Base, User, new_id
+from app.security import hash_password
+from app.services.session_rotation import rotate_refresh_token
 from helpers import ADMIN_EMAIL, DEMO_SECRET, STAFF_EMAIL, auth, login, record
 
 NEW_SECRET = "N3w-" + secrets.token_urlsafe(9)
@@ -170,3 +178,100 @@ def test_refresh_replay_is_rejected(client, seeded):
     still_valid = client.post("/api/iam/auth/refresh", json={"refresh_token": second_refresh})
     record("AC6", "rotated_refresh_still_valid", status=still_valid.status_code)
     assert still_valid.status_code == 200, still_valid.text
+
+def test_rotation_is_a_compare_and_swap(client, seeded, db):
+    tokens = login(client, STAFF_EMAIL, ip="10.20.30.51", ua="AC6-CAS")
+    assert tokens.status_code == 200, tokens.text
+    sid = tokens.json()["session_id"]
+    row = db.get(AuthSession, sid)
+    db.refresh(row)
+    old_digest = row.refresh_token_hash
+    first_digest = "a" * 64
+    second_digest = "b" * 64
+
+    first = rotate_refresh_token(db, sid, old_digest, first_digest)
+    second = rotate_refresh_token(db, sid, old_digest, second_digest)
+    db.expire_all()
+    stored = db.get(AuthSession, sid).refresh_token_hash
+    record(
+        "AC6",
+        "rotation_is_compare_and_swap",
+        first_won=first,
+        second_won=second,
+        stored_is_first=stored == first_digest,
+    )
+    assert first is True
+    assert second is False
+    assert stored == first_digest
+
+
+def test_concurrent_refresh_allows_exactly_one_winner(tmp_path):
+    engine = create_engine(
+        f"sqlite+pysqlite:///{tmp_path / 'cas.db'}",
+        connect_args={"check_same_thread": False, "timeout": 10},
+        future=True,
+    )
+    Base.metadata.create_all(engine)
+    testing_session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    org_id = new_id()
+    site_id = new_id()
+    with testing_session() as seed:
+        seed.add(
+            User(
+                id=new_id(),
+                org_id=org_id,
+                site_id=site_id,
+                email=STAFF_EMAIL,
+                display_name="Concurrent Staff",
+                password_hash=hash_password(DEMO_SECRET),
+                roles=["staff"],
+                role_version=1,
+                token_version=1,
+                is_active=True,
+            )
+        )
+        seed.commit()
+
+    def override_db():
+        session = testing_session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as concurrent:
+            login_resp = concurrent.post(
+                "/api/iam/auth/login",
+                json={"email": STAFF_EMAIL, "password": DEMO_SECRET},
+                headers={"X-Forwarded-For": "10.20.30.60", "User-Agent": "AC6-Concurrent"},
+            )
+            assert login_resp.status_code == 200, login_resp.text
+            refresh_token = login_resp.json()["refresh_token"]
+            barrier = threading.Barrier(2)
+
+            def call():
+                barrier.wait()
+                return concurrent.post(
+                    "/api/iam/auth/refresh",
+                    json={"refresh_token": refresh_token},
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(call) for _ in range(2)]
+                results = [future.result() for future in futures]
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    statuses = sorted(result.status_code for result in results)
+    losers = [result for result in results if result.status_code == 401]
+    loser_code = losers[0].json().get("code") if losers else None
+    record(
+        "AC6",
+        "concurrent_refresh_single_winner",
+        statuses=statuses,
+        loser_code=loser_code,
+    )
+    assert statuses == [200, 401], statuses
+    assert loser_code == "INVALID_REFRESH_TOKEN"

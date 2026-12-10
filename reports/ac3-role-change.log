@@ -11,7 +11,7 @@ collected 5 items
 tests\test_ac3_role_change.py 
 CASE {"ac": "AC3", "case": "me_before_role_change", "roles": ["staff"], "status": 200}
 
-CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "2397af92-dba0-4f23-a236-05f4cd5ae6d6"}, "case": "role_change", "status": 200}
+CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "15eb662c-c786-4647-b7b2-7cdd0e44c2b7"}, "case": "role_change", "status": 200}
 
 CASE {"ac": "AC3", "case": "old_access_rejected", "code": "TOKEN_VERSION_MISMATCH", "status": 401}
 
@@ -41,7 +41,7 @@ CASE {"ac": "AC3", "case": "refresh_matrix_auto_trigger", "code": "SESSION_REVOK
 .
 CASE {"ac": "AC3", "case": "downgrade_before", "roles": ["admin"], "token_version": 2}
 
-CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["staff"], "sessions_revoked": 0, "token_version": 3, "user_id": "798b7feb-760f-45af-8afa-756ced0ab1a2"}, "case": "downgrade_role_change", "status": 200}
+CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["staff"], "sessions_revoked": 0, "token_version": 3, "user_id": "b196615e-d241-4c0a-a58b-54e6380d78d1"}, "case": "downgrade_role_change", "status": 200}
 
 CASE {"ac": "AC3", "case": "downgrade_refresh_roles", "roles": ["staff"], "status": 200, "token_version": 3}
 
@@ -54,6 +54,6 @@ CASE {"ac": "AC3", "cache_present": true, "cache_revoked": false, "case": "role_
 CASE {"ac": "AC3", "case": "refresh_uses_db_versions", "db_tv": 2, "refreshed_tv": 2, "roles": ["admin"]}
 .
 
-============================== 5 passed in 0.40s ==============================
+============================== 5 passed in 0.42s ==============================
 
 EXIT=0
