@@ -33,12 +33,13 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-$env:JWT_SECRET = "dev-only-secret-change-me"
+$env:JWT_SECRET = (python -c "import secrets; print(secrets.token_urlsafe(32))")
+$env:AUTO_CREATE_TABLES = "true"
 python scripts/seed.py
 python -m uvicorn app.main:app --port 8000
 ```
 
-启动后：`GET /healthz`、`POST /api/iam/auth/login`、`GET /api/iam/me`、`GET /api/iam/me/sessions` 等接口可用。默认数据库文件为当前目录下的 `iam_dev.db`，应用启动时自动建表（`AUTO_CREATE_TABLES=true`）。
+启动后：`GET /healthz`、`POST /api/iam/auth/login`、`GET /api/iam/me`、`GET /api/iam/me/sessions` 等接口可用。默认数据库文件为当前目录下的 `iam_dev.db`；本地演示需像上面一样显式设 `AUTO_CREATE_TABLES=true` 才会在启动时自动建表（默认 `false`，生产走 Alembic）。`scripts/seed.py` 自己调用 `init_db()`，不依赖该开关。
 
 ## PostgreSQL 16 模式
 
@@ -46,6 +47,9 @@ python -m uvicorn app.main:app --port 8000
 
 ```powershell
 $env:DATABASE_URL = "postgresql+psycopg://iam_user:password@db-host:5432/iam"
+$env:JWT_SECRET = (python -c "import secrets; print(secrets.token_urlsafe(32))")
+$env:REDIS_URL = "redis://redis-host:6379/0"
+$env:APP_ENV = "production"
 $env:AUTO_CREATE_TABLES = "false"
 python -m alembic upgrade head
 python scripts/seed.py
@@ -59,14 +63,22 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite+pysqlite:///./iam_dev.db` | 数据库连接串（PostgreSQL 或 SQLite） |
-| `JWT_SECRET` | 开发占位值 | 生产必须从环境注入，不得写进仓库 |
+| `APP_ENV` | `development` | 设为 `production` / `prod` 时启用生产闸（见「安全默认」） |
+| `JWT_SECRET` | 无默认，必填 | 必须由环境注入，长度 ≥ 32；缺失或过短时启动即失败，仓库内无示例值 |
 | `ACCESS_TTL_SECONDS` | `300` | access token 有效期 |
 | `REFRESH_TTL_SECONDS` | `1209600` | refresh token / session 有效期 |
 | `SESSION_CACHE_TTL_SECONDS` | `60` | session 吊销状态 Redis 缓存时长 |
-| `REDIS_URL` | 空 | 为空时使用进程内 Redis 语义 mock；生产指向真实 Redis |
+| `REDIS_URL` | 空 | 开发环境为空时使用进程内 Redis 语义 mock；`APP_ENV=production` 时为空直接拒绝启动 |
 | `BCRYPT_ROUNDS` | `12` | 测试环境用 4 加速 |
 | `TRUST_PROXY_HEADERS` | `false` | 是否信任网关写入的 `X-Forwarded-For`；仅在可信网关会覆写该头时显式设为 `true` |
-| `AUTO_CREATE_TABLES` | `true` | 启动时是否自动建表（生产建议关闭并走 Alembic） |
+| `AUTO_CREATE_TABLES` | `false` | 启动时是否自动建表；本地演示显式设 `true`，生产走 Alembic |
+
+## 安全默认
+
+- `JWT_SECRET` 无默认值，缺失（或仅空白）时 `RuntimeError`，长度小于 32 字符同样 `RuntimeError`；仓库与文档不提供可用的示例密钥，复现命令用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 现场生成。
+- `AUTO_CREATE_TABLES` 默认 `false`：生产库结构由 Alembic 管理，只有本地演示显式设为 `true`；`scripts/seed.py` 自己 `init_db()`，不受该开关影响。
+- `APP_ENV=production`（或 `prod`）时启动即校验：`DATABASE_URL` 为 SQLite → `RuntimeError`；`REDIS_URL` 为空 → `RuntimeError`（进程内 Redis 不允许用于生产）。开发/测试默认 `development`，行为不变。
+- `TRUST_PROXY_HEADERS` 默认 `false`；只有可信网关会覆写 `X-Forwarded-For` 时才显式开启。
 
 ## 接口
 
@@ -93,7 +105,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 
 | AC | 用例文件 | 断言要点 | 证据 |
 | --- | --- | --- | --- |
-| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
+| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；另有 `JWT_SECRET` 必填与长度门槛、`APP_ENV=production` 拒绝 SQLite/缺 Redis、`app/` 无默认密钥字面量三条用例；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
 | AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2`、`tv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销；`test_refresh_version_matrix` 覆盖角色变更后旧 refresh 200、强制下线/改密后 401 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库 | `reports/ac4-ip-masking.log` |
@@ -152,8 +164,8 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 
 ## 已知边界与 mock
 
-- 未配置 `REDIS_URL` 时使用**进程内** Redis 语义实现（`app/redis_store.py` 的 `InMemoryRedis`，`setex/get/exists/delete/ttl`，带过期）。该实现只在单进程/开发环境成立；多实例部署必须配置真实 `REDIS_URL`，否则吊销状态与 jti 黑名单不跨进程共享，“60 秒内收敛”也不成立。
-- 测试只使用内存 SQLite 与进程内 Redis，不需要外部数据库或 Redis 服务；未在 CI 连接真实 PostgreSQL / Redis，PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
+- 未配置 `REDIS_URL` 时使用**进程内** Redis 语义实现（`app/redis_store.py` 的 `InMemoryRedis`，`setex/get/exists/delete/ttl`，带过期）。这是开发默认行为；`APP_ENV=production` 时启动即拒绝（缺 `REDIS_URL` → `RuntimeError`）。多实例部署必须配置真实 Redis，否则吊销状态与 jti 黑名单不跨进程共享，“60 秒内收敛”也不成立。
+- 测试只使用内存 SQLite 与进程内 Redis，不需要外部数据库或 Redis 服务；SQLite/进程内 Redis 仅为开发与测试默认，`APP_ENV=production` 下 SQLite 与缺失 Redis 都会启动失败。未在 CI 连接真实 PostgreSQL / Redis，PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
 - `TRUST_PROXY_HEADERS` 默认 `false`，不信任客户端可写的 `X-Forwarded-For`，伪造头不生效；只有服务部署在可信网关之后、且网关会覆写该头时才显式设为 `true`。测试环境为复现多来源 IP 用例在 `tests/conftest.py` 中单独开启。
 - 角色到权限点是静态映射（`admin` / `staff`），真实平台应接入权限中心；本单只覆盖接口与吊销语义。
 - TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。

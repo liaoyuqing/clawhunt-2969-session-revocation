@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
+import secrets
 
 os.environ["DATABASE_URL"] = "sqlite+pysqlite://"
-os.environ["JWT_SECRET"] = "test-only-secret"
+os.environ["JWT_SECRET"] = "unit-test-" + secrets.token_urlsafe(32)
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["ACCESS_TTL_SECONDS"] = "300"
 os.environ["AUTO_CREATE_TABLES"] = "false"

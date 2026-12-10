@@ -1,11 +1,17 @@
 $ python -m pytest -q -s tests/test_ac1_logout.py
 
 
+CASE {"ac": "AC1", "case": "jwt_secret_required", "missing": "RuntimeError", "short": "RuntimeError", "valid_length": 32}
+.
+CASE {"ac": "AC1", "case": "production_gate", "development_ok": true, "redis_rejected": true, "sqlite_rejected": true}
+.
+CASE {"ac": "AC1", "case": "no_default_secret", "needle_count": 0, "scanned": 18}
+.
 CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "c480300a-c0de-485c-a78b-bd24b12bfd53"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "b17eee62-3e90-4429-a10f-5916fc9cf5df"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 
@@ -15,6 +21,6 @@ CASE {"ac": "AC1", "cache_cleared": true, "case": "logout_without_cache", "code"
 .
 CASE {"ac": "AC1", "blacklist_keys_unchanged": true, "case": "forged_token_logout", "code": "INVALID_TOKEN", "forged_jti_present": false, "status": 401}
 .
-3 passed in 0.15s
+6 passed in 0.13s
 
 EXIT=0

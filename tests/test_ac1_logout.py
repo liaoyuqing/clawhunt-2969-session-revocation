@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
 
 import jwt
 import pytest
@@ -13,11 +14,83 @@ from app.security import decode_token
 from app.services.revocation import blacklist_access_jti, revoked_jti_key, session_state_key
 from helpers import ADMIN_EMAIL, auth, login, record
 
+FORBIDDEN_DEFAULT_SECRET = "dev-only-" + "secret-change-me"
+
 
 def _blacklist_keys() -> set[str]:
     store = get_store()
     data = getattr(store, "_data", {})
     return {key for key in data if key.startswith("session:revoked_jti:")}
+
+
+def test_jwt_secret_is_required(monkeypatch):
+    try:
+        monkeypatch.delenv("JWT_SECRET", raising=False)
+        get_settings.cache_clear()
+        with pytest.raises(RuntimeError, match="JWT_SECRET is required"):
+            get_settings()
+
+        monkeypatch.setenv("JWT_SECRET", "x" * 31)
+        get_settings.cache_clear()
+        with pytest.raises(RuntimeError, match="at least 32 characters"):
+            get_settings()
+
+        monkeypatch.setenv("JWT_SECRET", "x" * 32)
+        get_settings.cache_clear()
+        settings = get_settings()
+        record(
+            "AC1",
+            "jwt_secret_required",
+            missing="RuntimeError",
+            short="RuntimeError",
+            valid_length=len(settings.jwt_secret),
+        )
+        assert settings.jwt_secret == "x" * 32
+    finally:
+        get_settings.cache_clear()
+
+
+def test_production_gate_rejects_sqlite_and_missing_redis(monkeypatch):
+    try:
+        monkeypatch.setenv("APP_ENV", "production")
+        monkeypatch.setenv("DATABASE_URL", "sqlite+pysqlite://")
+        monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+        get_settings.cache_clear()
+        with pytest.raises(RuntimeError, match="non-SQLite"):
+            get_settings()
+
+        monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pass@localhost:5432/iam")
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        get_settings.cache_clear()
+        with pytest.raises(RuntimeError, match="REDIS_URL"):
+            get_settings()
+
+        monkeypatch.setenv("APP_ENV", "development")
+        monkeypatch.setenv("DATABASE_URL", "sqlite+pysqlite://")
+        get_settings.cache_clear()
+        settings = get_settings()
+        record(
+            "AC1",
+            "production_gate",
+            sqlite_rejected=True,
+            redis_rejected=True,
+            development_ok=settings.app_env == "development",
+        )
+        assert settings.app_env == "development"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_no_default_secret_literal_in_app():
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    files = sorted(app_dir.rglob("*.py"))
+    hits = [
+        str(path.relative_to(app_dir))
+        for path in files
+        if FORBIDDEN_DEFAULT_SECRET in path.read_text(encoding="utf-8")
+    ]
+    record("AC1", "no_default_secret", needle_count=len(hits), scanned=len(files))
+    assert hits == []
 
 
 def test_logout_revokes_access_token_immediately(client, seeded, db):
