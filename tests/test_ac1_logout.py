@@ -368,3 +368,55 @@ def test_direct_db_revocation_within_60s_window(client, seeded, db):
     )
     assert after.status_code == 401
     assert after.json()["code"] == "SESSION_REVOKED"
+
+def test_healthz_reports_session_store(client, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    get_settings.cache_clear()
+    memory = client.get("/healthz")
+    memory_body = memory.json()
+    record(
+        "AC1",
+        "healthz_session_store_memory",
+        status=memory.status_code,
+        session_store=memory_body.get("session_store"),
+        app_env=memory_body.get("app_env"),
+    )
+    assert memory.status_code == 200
+    assert memory_body["session_store"] == "memory"
+    assert memory_body["app_env"] == "development"
+
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
+    get_settings.cache_clear()
+    redis = client.get("/healthz")
+    redis_body = redis.json()
+    record(
+        "AC1",
+        "healthz_session_store_redis",
+        status=redis.status_code,
+        session_store=redis_body.get("session_store"),
+    )
+    assert redis.status_code == 200
+    assert redis_body["session_store"] == "redis"
+    get_settings.cache_clear()
+
+
+def test_production_gate_rejects_multi_worker_without_redis(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://iam:secret@db.internal:5432/iam")
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError) as excinfo:
+            get_settings()
+        record(
+            "AC1",
+            "production_gate_multi_worker",
+            web_concurrency=4,
+            raised=True,
+            message_contains_redis_url="REDIS_URL" in str(excinfo.value),
+        )
+        assert "REDIS_URL" in str(excinfo.value)
+    finally:
+        get_settings.cache_clear()

@@ -307,3 +307,39 @@ def test_role_change_rejects_old_access_with_warm_session_cache(client, seeded, 
     assert again.status_code == 401
     assert body["code"] == "TOKEN_VERSION_MISMATCH"
     assert cache_revoked is False, "the token version gate must not depend on session revocation"
+
+def test_refresh_after_role_change_reads_db_versions(client, seeded, db):
+    staff = login(client, STAFF_EMAIL, ip="10.20.30.28", ua="AC3-DB-Versions")
+    assert staff.status_code == 200, staff.text
+    payload = staff.json()
+
+    admin = login(client, ADMIN_EMAIL, ip="10.20.30.29", ua="AC3-DB-Admin")
+    assert admin.status_code == 200, admin.text
+    changed = client.post(
+        f"/api/iam/users/{seeded['staff_id']}/roles",
+        json={"roles": ["admin"]},
+        headers=auth(admin.json()["access_token"]),
+    )
+    assert changed.status_code == 200, changed.text
+
+    refreshed = client.post(
+        "/api/iam/auth/refresh",
+        json={"refresh_token": payload["refresh_token"]},
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    claims = decode_token(refreshed.json()["access_token"], "access")
+    user = db.get(User, seeded["staff_id"])
+    db.refresh(user)
+    record(
+        "AC3",
+        "refresh_uses_db_versions",
+        db_tv=user.token_version,
+        refreshed_tv=claims["tv"],
+        roles=claims["roles"],
+    )
+    assert claims["tv"] == user.token_version == 2
+    assert claims["roles"] == list(user.roles) == ["admin"]
+
+    old = client.get("/api/iam/me", headers=auth(payload["access_token"]))
+    assert old.status_code == 401
+    assert old.json()["code"] == "TOKEN_VERSION_MISMATCH"

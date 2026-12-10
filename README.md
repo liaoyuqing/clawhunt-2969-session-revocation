@@ -100,13 +100,15 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | POST | `/api/iam/users/{id}/lock` | `iam.user.manage` | 锁定账号并吊销全部会话 |
 | POST | `/api/iam/users/{id}/disable` | `iam.user.manage` | 停用账号并吊销全部会话 |
 
+`GET /healthz` 返回 `status`、`app_env` 与 `session_store`（`redis`/`memory`），用于确认没有静默退化为进程内实现。
+
 错误响应格式固定为 `{"code": "...", "message": "..."}`。错误码：`UNAUTHENTICATED`、`INVALID_TOKEN`、`TOKEN_EXPIRED`、`SESSION_REVOKED`、`SESSION_EXPIRED`、`TOKEN_VERSION_MISMATCH`、`USER_DISABLED`、`PERMISSION_DENIED`、`INVALID_CREDENTIALS`、`INVALID_REFRESH_TOKEN`、`INVALID_CURRENT_PASSWORD`、`WEAK_PASSWORD`。
 
 ## 验收标准与证据
 
 | AC | 用例文件 | 断言要点 | 证据 |
 | --- | --- | --- | --- |
-| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；另有 `JWT_SECRET` 必填与长度门槛、`APP_ENV=production` 拒绝 SQLite/缺 Redis、`app/` 无默认密钥字面量三条用例；缓存口径三条：`test_valid_session_is_served_from_cache`（把 `Session.get(AuthSession)` 改成抛错后 `/me` 仍 200，证明命中缓存）、`test_every_revocation_trigger_writes_cache_true`（五个触发点跑完 `session:state:{sid}` 的 `revoked=true`）、`test_direct_db_revocation_within_60s_window`（绕过服务层直接改库时允许最多 60 秒，清缓存后必 401）；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
+| AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；另有 `JWT_SECRET` 必填与长度门槛、`APP_ENV=production` 拒绝 SQLite/缺 Redis、`app/` 无默认密钥字面量三条用例；`test_healthz_reports_session_store`（无 `REDIS_URL` 报 memory、配置后报 redis）与 `test_production_gate_rejects_multi_worker_without_redis`（production + `WEB_CONCURRENCY=4` + 无 Redis → `RuntimeError`）；缓存口径三条：`test_valid_session_is_served_from_cache`（把 `Session.get(AuthSession)` 改成抛错后 `/me` 仍 200，证明命中缓存）、`test_every_revocation_trigger_writes_cache_true`（五个触发点跑完 `session:state:{sid}` 的 `revoked=true`）、`test_direct_db_revocation_within_60s_window`（绕过服务层直接改库时允许最多 60 秒，清缓存后必 401）；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
 | AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `TOKEN_VERSION_MISMATCH`；旧 refresh 200，换发 claims `roles=["admin"]`、`tv=2` 的 access（**不含 `rv`**），`/api/iam/me` 200；用户 `token_version` 1→2、`role_version` 列保持 1 但不进 token、session 未吊销；`test_refresh_version_matrix` 覆盖无版本变更 refresh 200、角色变更后 refresh 200、强制下线/改密后 refresh 401；`test_role_downgrade_refresh_loses_admin` 钉住「不提权」：admin→staff 后旧 refresh 200 换发 `roles=["staff"]`、`tv=3` 的 access，`/api/iam/me` 返回 staff，再用它调管理端角色接口 403 `PERMISSION_DENIED`；`test_role_change_rejects_old_access_with_warm_session_cache` 钉住缓存无关性：先 GET /me 预热缓存，改角色后同一旧 access 仍 401 `TOKEN_VERSION_MISMATCH`，而缓存里 `revoked` 仍为 false（tv 不进会话缓存，`app/deps.py:60-66` 回读 users） | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；登录直查 DB 只有脱敏值、无完整 IPv4/IPv6；列表直接返回库值；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库；`test_ipv6_mask_keeps_only_three_hextets` 用展开/压缩/大写/IPv4-mapped 四形态断言列表与 DB 只留 `2001:db8:abcd::x`（等价 /48、尾部 `::x`），`1234/5678/9abc/def0` 尾段不可见 | `reports/ac4-ip-masking.log` |
@@ -169,7 +171,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 
 ## 已知边界与 mock
 
-- 未配置 `REDIS_URL` 时使用**进程内** Redis 语义实现（`app/redis_store.py` 的 `InMemoryRedis`，`setex/get/exists/delete/ttl`，带过期）。这是开发默认行为；`APP_ENV=production` 时启动即拒绝（缺 `REDIS_URL` → `RuntimeError`）。多实例部署必须配置真实 Redis，否则吊销状态与 jti 黑名单不跨进程共享，“60 秒内收敛”也不成立。
+- 未配置 `REDIS_URL` 时使用**进程内** Redis 语义实现（`app/redis_store.py` 的 `InMemoryRedis`，`setex/get/exists/delete/ttl`，带过期）。这是开发默认行为；`APP_ENV=production` 时启动即拒绝（缺 `REDIS_URL` → `RuntimeError`）。多实例部署必须配置真实 Redis，否则吊销状态与 jti 黑名单不跨进程共享，“60 秒内收敛”也不成立；`/healthz` 会暴露 `session_store`，`APP_ENV=production` 且缺 `REDIS_URL` 时启动即失败，多 worker 不会静默退化。
 - 测试只使用内存 SQLite 与进程内 Redis，不需要外部数据库或 Redis 服务；SQLite/进程内 Redis 仅为开发与测试默认，`APP_ENV=production` 下 SQLite 与缺失 Redis 都会启动失败。未在 CI 连接真实 PostgreSQL / Redis，PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
 - `TRUST_PROXY_HEADERS` 默认 `false`，不信任客户端可写的 `X-Forwarded-For`，伪造头不生效；只有服务部署在可信网关之后、且网关会覆写该头时才显式设为 `true`。测试环境为复现多来源 IP 用例在 `tests/conftest.py` 中单独开启。
 - 角色到权限点是静态映射（`admin` / `staff`），真实平台应接入权限中心；本单只覆盖接口与吊销语义。

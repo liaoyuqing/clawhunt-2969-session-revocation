@@ -26,6 +26,6 @@ CASE {"ac": "AC4", "case": "non_ip_literal_stored", "length_ok": true, "stored_i
 CASE {"ac": "AC4", "case": "ipv6_mask_three_hextets_only", "hextets": 3, "raw_tail_absent": true, "suffix": "::x"}
 .
 
-============================== 7 passed in 0.26s ==============================
+============================== 7 passed in 0.29s ==============================
 
 EXIT=0

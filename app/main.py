@@ -56,4 +56,11 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok"}
+    settings = get_settings()
+    return {
+        "status": "ok",
+        "app_env": settings.app_env,
+        # Surface the backend actually in use: in-memory is a development
+        # fallback only, and production startup already refuses it.
+        "session_store": "redis" if settings.redis_url else "memory",
+    }
