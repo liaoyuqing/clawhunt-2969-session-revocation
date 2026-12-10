@@ -1,11 +1,16 @@
 $ python -m pytest -q -s tests/test_ac1_logout.py
 
+
 CASE {"ac": "AC1", "case": "login", "status": 200}
+
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "0052cf98-860d-4c6a-bd0c-64645ec33851"}, "case": "logout", "status": 200}
+
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "ad51bfd4-39f4-41dd-b4c5-c23f5828d710"}, "case": "logout", "status": 200}
+
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
+
 CASE {"ac": "AC1", "case": "db_state", "event_reason": "logout", "jti_blacklisted": true, "revoke_reason": "logout", "revoked_at": true}
 .
-1 passed in 0.17s
+1 passed in 0.19s
 
 EXIT=0

@@ -24,5 +24,5 @@ def login(client, email: str, password: str = DEMO_SECRET, ip: str | None = None
 def record(ac: str, case: str, **fields) -> dict:
     payload = {"ac": ac, "case": case}
     payload.update(fields)
-    print("CASE " + json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    print("\nCASE " + json.dumps(payload, ensure_ascii=False, sort_keys=True), flush=True)
     return payload

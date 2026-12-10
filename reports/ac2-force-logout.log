@@ -1,14 +1,22 @@
 $ python -m pytest -q -s tests/test_ac2_force_logout.py
 
+
 CASE {"ac": "AC2", "case": "staff_sessions_created", "count": 3}
+
 CASE {"ac": "AC2", "case": "staff_calls_force_logout", "code": "PERMISSION_DENIED", "status": 403}
-CASE {"ac": "AC2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "0442bc06-8d9d-4ba4-a3ad-04317c596bb8"}, "case": "admin_force_logout", "status": 200}
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "session_id": "b4588f64-65bd-431e-b03a-c3e95573983b", "status": 401}
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "session_id": "8d0aaf0e-a614-40ec-9ea9-ed06572dbd29", "status": 401}
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "session_id": "35dfdd1e-351f-4a4d-b131-5dfc4f36b8f3", "status": 401}
+
+CASE {"ac": "AC2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "93568ca0-209d-48a3-82f9-f71898653c26"}, "case": "admin_force_logout", "status": 200}
+
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "session_id": "747de201-f7d3-4035-a576-44b4929f4e63", "status": 401}
+
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "session_id": "ff63b40d-2518-433a-a96b-d4f8ad3b226c", "status": 401}
+
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "session_id": "d4b5a295-4632-438d-85fe-fc37730dcd31", "status": 401}
+
 CASE {"ac": "AC2", "case": "old_access_after_force_logout", "code": "SESSION_REVOKED", "status": 401}
+
 CASE {"ac": "AC2", "case": "db_sessions_revoked", "revoked_sessions": 3, "token_version": 2, "total_sessions": 3}
 .
-1 passed in 0.21s
+1 passed in 0.24s
 
 EXIT=0
