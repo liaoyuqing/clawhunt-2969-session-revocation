@@ -123,7 +123,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 只含 `sub/sid/jti/typ=refresh`。
 - 登出同时做两件事：session 置为 revoked（DB 为准）与 jti 黑名单（覆盖“同一 session 旧 token”场景）；`get_auth` 两道都查。
 - session 状态在 Redis 缓存 60 秒；所有吊销路径写缓存为 revoked，因此本进程内立即生效，多实例部署时最迟 60 秒收敛，满足“吊销后 60 秒内全部失效”。
-- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（买方已确认与 `TOKEN_VERSION_MISMATCH` 等价）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。
+- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（两种错误码对客户端的可观察结果一致：401，且需重新签发 access）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。
 - IP 脱敏只发生在输出层，数据库保留原始 IP 供审计；脱敏函数在 `app/services/ipmask.py`。
 
 ### 两个版本号与订单字段的对应关系
