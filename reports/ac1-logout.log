@@ -11,7 +11,7 @@ CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "1d17341a-3117-421b-b5de-88bfbe828f0b"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "4b8b5772-e7eb-48bf-86e0-1481695c9669"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 

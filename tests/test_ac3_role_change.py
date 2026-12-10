@@ -80,7 +80,6 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
         "AC3",
         "session_still_active",
         revoked_at=str(session.revoked_at),
-        login_calls_after_change=1,
     )
     assert session.revoked_at is None
 

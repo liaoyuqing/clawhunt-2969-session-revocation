@@ -3,7 +3,7 @@ $ python -m pytest -q -s tests/test_ac3_role_change.py
 
 CASE {"ac": "AC3", "case": "me_before_role_change", "roles": ["staff"], "status": 200}
 
-CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "6eece848-c7af-4633-89da-a3196dd25be5"}, "case": "role_change", "status": 200}
+CASE {"ac": "AC3", "body": {"role_version": 1, "roles": ["admin"], "sessions_revoked": 0, "token_version": 2, "user_id": "91e194f2-c514-49da-b093-33e168640b2a"}, "case": "role_change", "status": 200}
 
 CASE {"ac": "AC3", "case": "old_access_rejected", "code": "TOKEN_VERSION_MISMATCH", "status": 401}
 
@@ -15,7 +15,7 @@ CASE {"ac": "AC3", "case": "me_after_refresh", "roles": ["admin"], "status": 200
 
 CASE {"ac": "AC3", "case": "token_version_bumped", "role_version": 1, "sessions_revoked": 0, "token_version": 2}
 
-CASE {"ac": "AC3", "case": "session_still_active", "login_calls_after_change": 1, "revoked_at": "None"}
+CASE {"ac": "AC3", "case": "session_still_active", "revoked_at": "None"}
 
 CASE {"ac": "AC3", "case": "token_version_gate", "code": "TOKEN_VERSION_MISMATCH", "status": 401}
 .
@@ -29,6 +29,6 @@ CASE {"ac": "AC3", "case": "refresh_matrix_force_logout", "code": "SESSION_REVOK
 
 CASE {"ac": "AC3", "case": "refresh_matrix_auto_trigger", "code": "SESSION_REVOKED", "status": 401, "trigger": "password_changed"}
 .
-2 passed in 0.91s
+2 passed in 0.23s
 
 EXIT=0
