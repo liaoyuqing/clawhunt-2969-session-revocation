@@ -126,3 +126,50 @@ def test_non_ip_host_stored_as_truncated_literal(client, seeded):
     finally:
         os.environ["TRUST_PROXY_HEADERS"] = "true"
         get_settings.cache_clear()
+
+def test_ipv6_mask_keeps_only_three_hextets(client, seeded, db):
+    forms = [
+        ("2001:db8:abcd:1234:5678:9abc:def0:1234", "expanded", "2001:db8:abcd::x"),
+        ("2001:db8:abcd:1234::", "compressed", "2001:db8:abcd::x"),
+        ("2001:DB8:ABCD:1234:5678:9ABC:DEF0:1234", "uppercase", "2001:db8:abcd::x"),
+        ("::ffff:10.20.30.9", "mapped", "10.20.30.x"),
+    ]
+    created = []
+    token = None
+    for raw, label, expected in forms:
+        resp = login(client, STAFF_EMAIL, ip=raw, ua=f"AC4-IPv6-{label}")
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        token = token or body["access_token"]
+        created.append((label, body["session_id"], expected))
+
+    listed = client.get("/api/iam/me/sessions", headers=auth(token))
+    assert listed.status_code == 200, listed.text
+    listed_ips = [item["ip"] for item in listed.json()["sessions"]]
+
+    masked_v6 = []
+    stored_ips = []
+    for label, sid, expected in created:
+        row = db.get(AuthSession, sid)
+        stored_ips.append(row.ip)
+        assert row.ip == expected, f"{label}: stored {row.ip!r} != {expected!r}"
+        if expected.endswith("::x"):
+            masked_v6.append(row.ip)
+
+    assert len(masked_v6) == 3
+    for value in masked_v6:
+        hextets = [part for part in value.split(":") if part and part != "x"]
+        assert len(hextets) == 3, value
+        assert value.endswith("::x"), value
+        assert len(value) <= 20, value
+
+    haystack = " ".join(listed_ips + stored_ips)
+    raw_tail_absent = all(tail not in haystack for tail in ("1234", "5678", "9abc", "def0"))
+    record(
+        "AC4",
+        "ipv6_mask_three_hextets_only",
+        hextets=3,
+        suffix="::x",
+        raw_tail_absent=raw_tail_absent,
+    )
+    assert raw_tail_absent is True

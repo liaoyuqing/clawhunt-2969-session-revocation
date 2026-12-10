@@ -19,7 +19,7 @@ CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "e543524f-43fd-4191-a6c5-cd3811c29a3c"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "6cb3e344-147f-4669-ac07-b087e3972166"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 
@@ -38,6 +38,6 @@ CASE {"ac": "AC1", "cache_revoked": false, "case": "direct_db_revocation_within_
 CASE {"ac": "AC1", "case": "direct_db_revocation_after_cache_clear", "code": "SESSION_REVOKED", "status": 401}
 .
 
-============================== 9 passed in 0.35s ==============================
+============================== 9 passed in 0.36s ==============================
 
 EXIT=0

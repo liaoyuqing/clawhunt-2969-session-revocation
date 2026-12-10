@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
+
 from app.models import AuthSession, User
+from app.redis_store import get_store
 from app.security import decode_token
+from app.services.revocation import session_state_key
 from helpers import ADMIN_EMAIL, DEMO_SECRET, STAFF_EMAIL, auth, login, record
 
 
@@ -266,3 +270,40 @@ def test_role_downgrade_refresh_loses_admin(client, seeded, db):
     )
     assert denied.status_code == 403
     assert denied.json()["code"] == "PERMISSION_DENIED"
+
+def test_role_change_rejects_old_access_with_warm_session_cache(client, seeded, db):
+    staff = login(client, STAFF_EMAIL, ip="10.20.30.26", ua="AC3-Warm-Cache")
+    assert staff.status_code == 200, staff.text
+    payload = staff.json()
+    access = payload["access_token"]
+    sid = payload["session_id"]
+
+    warm = client.get("/api/iam/me", headers=auth(access))
+    assert warm.status_code == 200, warm.text
+    cache_present = get_store().get(session_state_key(sid)) is not None
+
+    admin = login(client, ADMIN_EMAIL, ip="10.20.30.27", ua="AC3-Warm-Admin")
+    assert admin.status_code == 200, admin.text
+    changed = client.post(
+        f"/api/iam/users/{seeded['staff_id']}/roles",
+        json={"roles": ["admin"]},
+        headers=auth(admin.json()["access_token"]),
+    )
+    assert changed.status_code == 200, changed.text
+
+    again = client.get("/api/iam/me", headers=auth(access))
+    body = again.json()
+    raw = get_store().get(session_state_key(sid))
+    cache_revoked = bool(json.loads(raw).get("revoked")) if raw else None
+    record(
+        "AC3",
+        "role_change_rejects_old_access_warm_cache",
+        status=again.status_code,
+        code=body.get("code"),
+        cache_present=cache_present,
+        cache_revoked=cache_revoked,
+    )
+    assert cache_present is True, "the session state must be cached before the role change"
+    assert again.status_code == 401
+    assert body["code"] == "TOKEN_VERSION_MISMATCH"
+    assert cache_revoked is False, "the token version gate must not depend on session revocation"
