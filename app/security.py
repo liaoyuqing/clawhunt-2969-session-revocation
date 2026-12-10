@@ -95,9 +95,6 @@ def create_refresh_token(user: User, session_id: str, expires_at: datetime) -> t
             "sid": session_id,
             "jti": jti,
             "typ": "refresh",
-            "roles": list(user.roles or []),
-            "rv": int(user.role_version or 1),
-            "tv": int(user.token_version or 1),
         },
         max(remaining, 60),
     )

@@ -183,19 +183,16 @@ def main() -> int:
                 "old_access_after_role_change",
                 client.get("/api/iam/me", headers=_auth(staff_tokens["access_token"])),
                 401,
-                "ROLE_VERSION_MISMATCH",
-            )
-            _case(
-                "old_refresh_after_role_change",
-                client.post("/api/iam/auth/refresh", json={"refresh_token": staff_tokens["refresh_token"]}),
-                401,
                 "TOKEN_VERSION_MISMATCH",
             )
-            relogin = _case(
-                "relogin_after_role_change", _login(client, STAFF_EMAIL, "10.20.30.6", "Selfcheck-Staff-Relogin"), 200
+            refreshed_tokens = _case(
+                "refresh_after_role_change",
+                client.post("/api/iam/auth/refresh", json={"refresh_token": staff_tokens["refresh_token"]}),
+                200,
             )
-            relogin_claims = decode_token(relogin["access_token"], "access")
-            assert relogin_claims["tv"] == 2 and relogin_claims["rv"] == 2
+            refreshed_claims = decode_token(refreshed_tokens["access_token"], "access")
+            assert refreshed_claims["roles"] == ["admin"]
+            assert refreshed_claims["tv"] == 2 and refreshed_claims["rv"] == 1
             db = SessionLocal()
             try:
                 db_tv = int(db.get(User, ids[STAFF_EMAIL]).token_version)
@@ -209,13 +206,15 @@ def main() -> int:
                         "case": "refresh_token_version_matches_db",
                         "db_tv": db_tv,
                         "old_access": 401,
-                        "refreshed_tv": int(relogin_claims["tv"]),
+                        "refresh_status": 200,
+                        "refreshed_tv": int(refreshed_claims["tv"]),
+                        "roles": refreshed_claims["roles"],
                     },
                     sort_keys=True,
                 )
             )
             assert db_tv == 2
-            _case("me_after_relogin", client.get("/api/iam/me", headers=_auth(relogin["access_token"])), 200)
+            _case("me_after_refresh", client.get("/api/iam/me", headers=_auth(refreshed_tokens["access_token"])), 200)
 
             _current_ac[0] = "AC4"
             for ip, ua in [
@@ -225,7 +224,9 @@ def main() -> int:
             ]:
                 _case(f"login_{ua.rsplit('-', 1)[-1]}", _login(client, STAFF_EMAIL, ip, ua), 200)
             listed = _case(
-                "sessions_list", client.get("/api/iam/me/sessions", headers=_auth(relogin["access_token"])), 200
+                "sessions_list",
+                client.get("/api/iam/me/sessions", headers=_auth(refreshed_tokens["access_token"])),
+                200,
             )
             ips = [item["ip"] for item in listed["sessions"]]
             print(

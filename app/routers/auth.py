@@ -52,9 +52,7 @@ def _token_payload(user: User, session: AuthSession, access_token: str, refresh_
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -> dict:
-    user = db.scalars(
-        select(User).where(User.email == body.email.strip().lower(), User.deleted_at.is_(None))
-    ).first()
+    user = db.scalars(select(User).where(User.email == body.email.strip().lower(), User.deleted_at.is_(None))).first()
     if user is None or not verify_password(body.password, user.password_hash):
         raise AuthError("INVALID_CREDENTIALS", "email or password is incorrect")
     if not user.is_active:
@@ -117,11 +115,6 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> dict:
         raise AuthError("USER_NOT_FOUND", "user no longer exists")
     if not user.is_active:
         raise AuthError("USER_DISABLED", "user is disabled")
-
-    if int(claims.get("tv", -1)) != int(user.token_version or 1):
-        raise AuthError("TOKEN_VERSION_MISMATCH", "refresh token version is stale")
-    if int(claims.get("rv", -1)) != int(user.role_version or 1):
-        raise AuthError("ROLE_VERSION_MISMATCH", "refresh token role snapshot is stale")
 
     now = utcnow()
     access_token, _ = create_access_token(user, session.id)

@@ -62,8 +62,6 @@ def get_auth(
         raise AuthError("USER_NOT_FOUND", "user no longer exists")
     if not user.is_active:
         raise AuthError("USER_DISABLED", "user is disabled")
-    if int(claims.get("rv", -1)) != int(user.role_version or 1):
-        raise AuthError("ROLE_VERSION_MISMATCH", "token role snapshot is stale")
     if int(claims.get("tv", -1)) != int(user.token_version or 1):
         raise AuthError("TOKEN_VERSION_MISMATCH", "token version is stale")
 

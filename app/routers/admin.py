@@ -56,7 +56,6 @@ def update_roles(
         raise AuthError("INVALID_ROLE", f"unknown roles: {','.join(unknown)}", status_code=400)
     before = list(target.roles or [])
     target.roles = wanted
-    target.role_version = int(target.role_version or 1) + 1
     # The order's named field: role grant/revoke bumps token_version (+1).
     target.token_version = int(target.token_version or 1) + 1
     target.updated_at = utcnow()
