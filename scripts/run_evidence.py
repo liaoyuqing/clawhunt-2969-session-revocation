@@ -24,6 +24,7 @@ AC_FILES = [
     ("ac3", "tests/test_ac3_role_change.py", "role-change"),
     ("ac4", "tests/test_ac4_ip_masking.py", "ip-masking"),
     ("ac5", "tests/test_ac5_expiry.py", "token-expiry"),
+    ("ac6", "tests/test_ac6_auto_triggers.py", "auto-triggers"),
 ]
 
 

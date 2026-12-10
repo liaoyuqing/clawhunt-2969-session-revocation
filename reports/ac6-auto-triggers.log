@@ -1,0 +1,28 @@
+$ python -m pytest -q -s tests/test_ac6_auto_triggers.py
+
+CASE {"ac": "AC6", "body": {"changed": true, "reason": "password_changed", "revoked_sessions": 2, "token_version": 2}, "case": "password_changed", "status": 200}
+CASE {"ac": "AC6", "case": "password_changed_db_state", "is_active": true, "revoke_reasons": ["password_changed"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "8c09e77e-8535-4e7a-bfb8-8908d0df312b"}
+CASE {"ac": "AC6", "case": "password_changed_old_access", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "password_changed_old_refresh", "code": "SESSION_REVOKED", "status": 401}
+.CASE {"ac": "AC6", "body": {"reason": "totp_disabled", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_disabled", "status": 200}
+CASE {"ac": "AC6", "case": "totp_disabled_db_state", "is_active": true, "revoke_reasons": ["totp_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "cfb45136-b545-48c8-afcd-eb5c3e0f3fc2"}
+CASE {"ac": "AC6", "case": "totp_disabled_old_access", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "totp_disabled_old_refresh", "code": "SESSION_REVOKED", "status": 401}
+.CASE {"ac": "AC6", "body": {"reason": "totp_reset", "revoked_sessions": 2, "token_version": 2, "totp_enabled": false}, "case": "totp_reset", "status": 200}
+CASE {"ac": "AC6", "case": "totp_reset_db_state", "is_active": true, "revoke_reasons": ["totp_reset"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "ac289816-48fe-4eec-ad2f-573ddbd606b2"}
+CASE {"ac": "AC6", "case": "totp_reset_old_access", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "totp_reset_old_refresh", "code": "SESSION_REVOKED", "status": 401}
+.CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_locked", "revoked_sessions": 2, "token_version": 2, "user_id": "40848541-d885-4529-8941-53fb34b9a2fe"}, "case": "user_locked", "status": 200}
+CASE {"ac": "AC6", "case": "user_locked_db_state", "is_active": false, "revoke_reasons": ["user_locked"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "40848541-d885-4529-8941-53fb34b9a2fe"}
+CASE {"ac": "AC6", "case": "user_locked_old_access", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "user_locked_old_refresh", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "user_locked_login", "code": "USER_DISABLED", "status": 401}
+.CASE {"ac": "AC6", "body": {"is_active": false, "reason": "user_disabled", "revoked_sessions": 2, "token_version": 2, "user_id": "05878f54-cd67-4598-950c-ebaa7e8a03c3"}, "case": "user_disabled", "status": 200}
+CASE {"ac": "AC6", "case": "user_disabled_db_state", "is_active": false, "revoke_reasons": ["user_disabled"], "revoked_sessions": 2, "token_version": 2, "total_sessions": 2, "user_id": "05878f54-cd67-4598-950c-ebaa7e8a03c3"}
+CASE {"ac": "AC6", "case": "user_disabled_old_access", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "user_disabled_old_refresh", "code": "SESSION_REVOKED", "status": 401}
+CASE {"ac": "AC6", "case": "user_disabled_login", "code": "USER_DISABLED", "status": 401}
+.
+5 passed in 0.47s
+
+EXIT=0

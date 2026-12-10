@@ -1,0 +1,12 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["reports", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+# FastAPI uses Depends()/require_permission() in argument defaults by design.
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "helpers", "scripts"]

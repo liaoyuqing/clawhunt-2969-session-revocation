@@ -16,7 +16,6 @@ from app.main import app
 from app.models import Base, User, new_id
 from app.redis_store import get_store
 from app.security import hash_password
-
 from helpers import ADMIN_EMAIL, DEMO_SECRET, STAFF_EMAIL
 
 

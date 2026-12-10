@@ -8,15 +8,28 @@ from ..db import get_db
 from ..deps import AuthContext, client_ip, get_auth
 from ..errors import AuthError
 from ..models import AuthSession, utcnow
-from ..security import ensure_utc
+from ..schemas import ChangePasswordRequest
+from ..security import ensure_utc, hash_password, verify_password
 from ..services.ipmask import mask_ip
 from ..services.revocation import revoke_session
+from ..services.session_events import on_password_changed, on_totp_disabled, on_totp_reset
 
 router = APIRouter(prefix="/api/iam", tags=["me"])
 
 
 def _iso(value):
     return None if value is None else ensure_utc(value).isoformat()
+
+
+def _validate_new_password(current: str, new: str) -> None:
+    if new == current:
+        raise AuthError("WEAK_PASSWORD", "new password must differ from the current one", status_code=400)
+    if len(new) < 8 or not any(ch.isalpha() for ch in new) or not any(ch.isdigit() for ch in new):
+        raise AuthError(
+            "WEAK_PASSWORD",
+            "new password must be at least 8 characters and contain a letter and a digit",
+            status_code=400,
+        )
 
 
 @router.get("/me")
@@ -70,3 +83,60 @@ def revoke_own_session(
     revoke_session(db, session, "user_revoked", actor_id=ctx.user.id, ip=client_ip(request))
     db.commit()
     return {"revoked": True, "session_id": session.id, "reason": "user_revoked"}
+
+
+@router.post("/me/password")
+def change_password(
+    body: ChangePasswordRequest,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth),
+    db: Session = Depends(get_db),
+) -> dict:
+    user = ctx.user
+    if not verify_password(body.current_password, user.password_hash):
+        raise AuthError("INVALID_CURRENT_PASSWORD", "current password is incorrect", status_code=400)
+    _validate_new_password(body.current_password, body.new_password)
+    user.password_hash = hash_password(body.new_password)
+    revoked = on_password_changed(db, user.id, actor_id=user.id, ip=client_ip(request))
+    db.commit()
+    db.refresh(user)
+    return {
+        "changed": True,
+        "revoked_sessions": revoked,
+        "token_version": user.token_version,
+        "reason": "password_changed",
+    }
+
+
+@router.post("/me/totp/disable")
+def disable_totp(
+    request: Request,
+    ctx: AuthContext = Depends(get_auth),
+    db: Session = Depends(get_db),
+) -> dict:
+    revoked = on_totp_disabled(db, ctx.user.id, actor_id=ctx.user.id, ip=client_ip(request))
+    db.commit()
+    db.refresh(ctx.user)
+    return {
+        "totp_enabled": False,
+        "revoked_sessions": revoked,
+        "token_version": ctx.user.token_version,
+        "reason": "totp_disabled",
+    }
+
+
+@router.post("/me/totp/reset")
+def reset_totp(
+    request: Request,
+    ctx: AuthContext = Depends(get_auth),
+    db: Session = Depends(get_db),
+) -> dict:
+    revoked = on_totp_reset(db, ctx.user.id, actor_id=ctx.user.id, ip=client_ip(request))
+    db.commit()
+    db.refresh(ctx.user)
+    return {
+        "totp_enabled": False,
+        "revoked_sessions": revoked,
+        "token_version": ctx.user.token_version,
+        "reason": "totp_reset",
+    }

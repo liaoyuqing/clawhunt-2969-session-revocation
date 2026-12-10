@@ -9,11 +9,11 @@
 - 登录签发 access token（JWT HS256，默认 300 秒）与 refresh token（默认 14 天），refresh 与 `auth_sessions` 行绑定（只存 SHA-256 摘要）。
 - 登出：当前 session 写入 `revoked_at/revoke_reason=logout`，当前 access token 的 `jti` 写入 Redis 黑名单（TTL = 令牌剩余有效期），旧 token 立即 401。
 - 强制下线：管理端接口吊销该员工全部 session 并递增 `users.token_version`，全部 refresh 一律 401。
-- 角色变更：只递增 `users.role_version`、不吊销 session；旧 access token 因角色快照版本不符被拒，refresh 正常换发含新角色的 access token，无需重新登录。
-- 改密 / 重置密码：吊销全部 session 并递增 `token_version`（必须重新登录）。
+- 角色变更：按订单点名字段递增 `users.token_version`（+1），同时递增内部 `role_version`；不吊销 session。旧 access token 立即失效（先命中 `ROLE_VERSION_MISMATCH`，与 token 版本不符等价），refresh 正常换发含新角色的 access token，无需重新登录。
+- 改密 / 重置密码 / 关闭或重置 TOTP / 锁定或停用：吊销该员工全部 session 并递增 `token_version`（必须重新登录），钩子见 `app/services/session_events.py`。
 - 会话列表：只回显 IP 前三段，IPv4 为 `10.20.30.x`，IPv6 为 `2001:db8:abcd::x`，IPv4-mapped IPv6 按 IPv4 处理。
 - 受保护接口统一走 `app/deps.py:get_auth`：签名与过期 → jti 黑名单 → session 状态（Redis 缓存 60 秒）→ 用户状态 → 角色快照版本 → token 版本。
-- 所有吊销动作写 `auth_events`（`session_revoked` / `role_changed` / `password_reset`）。
+- 所有吊销动作写 `auth_events`（`session_revoked` / `role_changed` / `password_changed` / `password_reset` / `totp_disabled` / `totp_reset` / `user_locked` / `user_disabled`）。
 
 ## 目录
 
@@ -79,10 +79,15 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | GET | `/api/iam/me/sessions` | access token | 本人有效会话，IP 已脱敏 |
 | DELETE | `/api/iam/me/sessions/{sid}` | access token | 下线指定会话（仅本人） |
 | POST | `/api/iam/users/{id}/force-logout` | `iam.user.manage` | 吊销该员工全部会话 |
-| POST | `/api/iam/users/{id}/roles` | `iam.role.manage` | 变更角色，只递增 `role_version` |
+| POST | `/api/iam/users/{id}/roles` | `iam.role.manage` | 变更角色，递增 `token_version` 与 `role_version` |
 | POST | `/api/iam/users/{id}/reset-password` | `iam.user.manage` | 重置密码并吊销全部会话 |
+| POST | `/api/iam/me/password` | access token | 员工自助改密（校验旧密码），吊销全部会话 |
+| POST | `/api/iam/me/totp/disable` | access token | 关闭 TOTP，吊销全部会话 |
+| POST | `/api/iam/me/totp/reset` | access token | 重置 TOTP，吊销全部会话 |
+| POST | `/api/iam/users/{id}/lock` | `iam.user.manage` | 锁定账号并吊销全部会话 |
+| POST | `/api/iam/users/{id}/disable` | `iam.user.manage` | 停用账号并吊销全部会话 |
 
-错误响应格式固定为 `{"code": "...", "message": "..."}`。错误码：`UNAUTHENTICATED`、`INVALID_TOKEN`、`TOKEN_EXPIRED`、`SESSION_REVOKED`、`SESSION_EXPIRED`、`ROLE_VERSION_MISMATCH`、`TOKEN_VERSION_MISMATCH`、`USER_DISABLED`、`PERMISSION_DENIED`、`INVALID_CREDENTIALS`、`INVALID_REFRESH_TOKEN`。
+错误响应格式固定为 `{"code": "...", "message": "..."}`。错误码：`UNAUTHENTICATED`、`INVALID_TOKEN`、`TOKEN_EXPIRED`、`SESSION_REVOKED`、`SESSION_EXPIRED`、`ROLE_VERSION_MISMATCH`、`TOKEN_VERSION_MISMATCH`、`USER_DISABLED`、`PERMISSION_DENIED`、`INVALID_CREDENTIALS`、`INVALID_REFRESH_TOKEN`、`INVALID_CURRENT_PASSWORD`、`WEAK_PASSWORD`。
 
 ## 验收标准与证据
 
@@ -90,9 +95,10 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | --- | --- | --- | --- |
 | AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
-| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2` → `/api/iam/me` 200，全程无重新登录 | `reports/ac3-role-change.log` |
+| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销，全程无重新登录 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值 | `reports/ac4-ip-masking.log` |
 | 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
+| 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401 | `reports/ac6-auto-triggers.log` |
 
 ## 一键复现
 
@@ -117,8 +123,30 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 只含 `sub/sid/jti/typ=refresh`。
 - 登出同时做两件事：session 置为 revoked（DB 为准）与 jti 黑名单（覆盖“同一 session 旧 token”场景）；`get_auth` 两道都查。
 - session 状态在 Redis 缓存 60 秒；所有吊销路径写缓存为 revoked，因此本进程内立即生效，多实例部署时最迟 60 秒收敛，满足“吊销后 60 秒内全部失效”。
-- 角色变更不吊销 session、不动 `token_version`，只递增 `role_version`；refresh 不校验 `rv`，签发新 access 时读取用户当前角色。
+- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（买方已确认与 `TOKEN_VERSION_MISMATCH` 等价）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。
 - IP 脱敏只发生在输出层，数据库保留原始 IP 供审计；脱敏函数在 `app/services/ipmask.py`。
+
+### 两个版本号与订单字段的对应关系
+
+| 字段 | 语义 | 何时递增 | 与订单原文的对应 |
+| --- | --- | --- | --- |
+| `users.token_version` | 访问令牌版本（订单点名字段） | 角色授予/撤销、强制下线、改密/重置密码、TOTP 关闭/重置、锁定/停用 | 订单中的 `token_version`；角色变更按原文递增 |
+| `users.role_version` | 角色快照版本（内部实现用） | 仅角色授予/撤销 | 不是订单字段；让旧 access 携带的 `rv` 立即不匹配，对外错误码固定为 `ROLE_VERSION_MISMATCH` |
+
+`get_auth` 先比较 `rv` 再比较 `tv`。因为角色变更时两个版本号同时递增，旧 access 会稳定返回 `ROLE_VERSION_MISMATCH`；即使只拨高 `token_version`，校验也会以 `TOKEN_VERSION_MISMATCH` 拒绝。两者对客户端的可观察结果一致：旧 access 401、refresh 换发新角色、session 不吊销。
+
+### 自动触发钩子（返修项 2）
+
+所有钩子位于 `app/services/session_events.py`，内部调用 `revoke_all_sessions(..., increment_token_version=True)` 并写 `auth_events`；调用方负责 `commit`。
+
+| 钩子 | 触发接口 | `reason_code` |
+| --- | --- | --- |
+| `on_password_changed(user_id)` | `POST /api/iam/me/password` | `password_changed` |
+| `on_password_reset(user_id)` | `POST /api/iam/users/{id}/reset-password` | `password_reset` |
+| `on_totp_disabled(user_id)` | `POST /api/iam/me/totp/disable` | `totp_disabled` |
+| `on_totp_reset(user_id)` | `POST /api/iam/me/totp/reset` | `totp_reset` |
+| `on_user_locked(user_id)` | `POST /api/iam/users/{id}/lock` | `user_locked` |
+| `on_user_disabled(user_id)` | `POST /api/iam/users/{id}/disable` | `user_disabled` |
 
 ## 已知边界与 mock
 
@@ -126,7 +154,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - 测试只使用 SQLite（内存库），未在 CI 连接真实 PostgreSQL / Redis；PostgreSQL 兼容性由 SQLAlchemy 通用类型、JSONB variant 与可移植 Alembic 迁移保证。
 - `X-Forwarded-For` 仅应在可信网关后启用；直接暴露服务时应设置 `TRUST_PROXY_HEADERS=false`，否则客户端可伪造 IP。
 - 角色到权限点是静态映射（`admin` / `staff`），真实平台应接入权限中心；本单只覆盖接口与吊销语义。
-- TOTP 关闭/重置、账号锁定/停用等自动触发点未实现独立接口，复用 `revoke_all_sessions` 服务函数并在 README 标注为对接点；样例中提供改密/重置密码接口作为自动吊销示例。
+- TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。
 - access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。
 - 发送邮件、审计外送、限流不在本单范围。
 
