@@ -90,7 +90,15 @@ def create_refresh_token(user: User, session_id: str, expires_at: datetime) -> t
     jti = str(uuid.uuid4())
     remaining = int((ensure_utc(expires_at) - utcnow()).total_seconds())
     token = _encode(
-        {"sub": user.id, "sid": session_id, "jti": jti, "typ": "refresh"},
+        {
+            "sub": user.id,
+            "sid": session_id,
+            "jti": jti,
+            "typ": "refresh",
+            "roles": list(user.roles or []),
+            "rv": int(user.role_version or 1),
+            "tv": int(user.token_version or 1),
+        },
         max(remaining, 60),
     )
     return token, jti

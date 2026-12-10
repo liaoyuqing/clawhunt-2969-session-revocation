@@ -118,6 +118,11 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> dict:
     if not user.is_active:
         raise AuthError("USER_DISABLED", "user is disabled")
 
+    if int(claims.get("tv", -1)) != int(user.token_version or 1):
+        raise AuthError("TOKEN_VERSION_MISMATCH", "refresh token version is stale")
+    if int(claims.get("rv", -1)) != int(user.role_version or 1):
+        raise AuthError("ROLE_VERSION_MISMATCH", "refresh token role snapshot is stale")
+
     now = utcnow()
     access_token, _ = create_access_token(user, session.id)
     new_refresh, _ = create_refresh_token(user, session.id, session.expires_at)

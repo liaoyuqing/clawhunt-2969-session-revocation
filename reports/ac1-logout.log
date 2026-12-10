@@ -11,7 +11,7 @@ CASE {"ac": "AC1", "case": "login", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_before_logout", "email": "admin@example.com", "status": 200}
 
-CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "b17eee62-3e90-4429-a10f-5916fc9cf5df"}, "case": "logout", "status": 200}
+CASE {"ac": "AC1", "body": {"reason": "logout", "revoked": true, "session_id": "4a582056-00c8-45f8-b2ef-178f0e1717c1"}, "case": "logout", "status": 200}
 
 CASE {"ac": "AC1", "case": "me_after_logout_same_token", "code": "SESSION_REVOKED", "pass_": true, "status": 401}
 
@@ -21,6 +21,6 @@ CASE {"ac": "AC1", "cache_cleared": true, "case": "logout_without_cache", "code"
 .
 CASE {"ac": "AC1", "blacklist_keys_unchanged": true, "case": "forged_token_logout", "code": "INVALID_TOKEN", "forged_jti_present": false, "status": 401}
 .
-6 passed in 0.13s
+6 passed in 0.19s
 
 EXIT=0

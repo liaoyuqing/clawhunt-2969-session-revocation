@@ -5,18 +5,18 @@ CASE {"ac": "AC2", "case": "staff_sessions_created", "count": 3}
 
 CASE {"ac": "AC2", "case": "staff_calls_force_logout", "code": "PERMISSION_DENIED", "status": 403}
 
-CASE {"ac": "AC2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "3a2d28c5-aad1-4733-87ce-81d077aa0372"}, "case": "admin_force_logout", "status": 200}
+CASE {"ac": "AC2", "body": {"reason": "force_logout", "revoked_sessions": 3, "token_version": 2, "user_id": "11716878-54c6-4899-b45b-4da64033717d"}, "case": "admin_force_logout", "status": 200}
 
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "session_id": "a0bbf494-3d3a-470d-803d-7d7f1155ba0e", "status": 401}
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_0", "code": "SESSION_REVOKED", "session_id": "c30baa16-2380-4bd2-84d3-254c5e59bddd", "status": 401}
 
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "session_id": "5443e838-0173-40a4-941a-53b7fb0b677d", "status": 401}
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_1", "code": "SESSION_REVOKED", "session_id": "e7f4eed7-6363-44b8-bac5-e12b8a1542bd", "status": 401}
 
-CASE {"ac": "AC2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "session_id": "cb5e02f8-cc1b-4e46-9b88-c8732e548628", "status": 401}
+CASE {"ac": "AC2", "case": "refresh_after_force_logout_2", "code": "SESSION_REVOKED", "session_id": "6c4d077a-e677-46dd-8fbd-39999ddfdb68", "status": 401}
 
 CASE {"ac": "AC2", "case": "old_access_after_force_logout", "code": "SESSION_REVOKED", "status": 401}
 
 CASE {"ac": "AC2", "case": "db_sessions_revoked", "revoked_sessions": 3, "token_version": 2, "total_sessions": 3}
 .
-1 passed in 0.13s
+1 passed in 0.17s
 
 EXIT=0

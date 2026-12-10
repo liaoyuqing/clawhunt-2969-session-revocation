@@ -9,7 +9,7 @@
 - 登录签发 access token（JWT HS256，默认 300 秒）与 refresh token（默认 14 天），refresh 与 `auth_sessions` 行绑定（只存 SHA-256 摘要）。
 - 登出：当前 session 写入 `revoked_at/revoke_reason=logout`，当前 access token 的 `jti` 写入 Redis 黑名单（TTL = 令牌剩余有效期），旧 token 立即 401。
 - 强制下线：管理端接口吊销该员工全部 session 并递增 `users.token_version`，全部 refresh 一律 401。
-- 角色变更：按订单点名字段递增 `users.token_version`（+1），同时递增内部 `role_version`；不吊销 session。旧 access token 立即失效（先命中 `ROLE_VERSION_MISMATCH`，与 token 版本不符等价），refresh 正常换发含新角色的 access token，无需重新登录。
+- 角色变更：按订单点名字段递增 `users.token_version`（+1），同时递增内部 `role_version`；不吊销 session。旧 access token 立即失效（先命中 `ROLE_VERSION_MISMATCH`）；旧 refresh 也因版本快照不匹配被拒（先命中 `TOKEN_VERSION_MISMATCH`），必须重新登录；重新登录签发的 access token 含新角色。
 - 改密 / 重置密码 / 关闭或重置 TOTP / 锁定或停用：吊销该员工全部 session 并递增 `token_version`（必须重新登录），钩子见 `app/services/session_events.py`。
 - 会话列表：只回显 IP 前三段，IPv4 为 `10.20.30.x`，IPv6 为 `2001:db8:abcd::x`，IPv4-mapped IPv6 按 IPv4 处理。
 - 受保护接口统一走 `app/deps.py:get_auth`：签名与过期 → jti 黑名单 → session 状态（Redis 缓存 60 秒）→ 用户状态 → 角色快照版本 → token 版本。
@@ -21,6 +21,7 @@
 app/                 FastAPI 应用（config/db/models/security/deps/routers/services）
 alembic/             数据库迁移（0001_initial）
 scripts/seed.py      写入虚构管理员与员工账号
+scripts/selfcheck.py 离线自检（AC1–AC6 核心链路）
 scripts/run_evidence.py  跑 AC 用例并产出 reports/
 tests/               按 AC 拆分的 pytest 用例
 reports/             机器可读证据（已生成并提交）
@@ -107,7 +108,7 @@ SQLite 下也可以用 `DATABASE_URL=sqlite+pysqlite:///./iam_dev.db` 配 `AUTO_
 | --- | --- | --- | --- |
 | AC1 登出后旧 access token 401 | `tests/test_ac1_logout.py` | 登录 → `/api/iam/me` 200 → logout → 同 token 401 `SESSION_REVOKED`；清空 session 状态缓存后仍 401（DB 为准）；伪造签名的 access token 调 logout → 401 `INVALID_TOKEN` 且黑名单无新增键；另有 `JWT_SECRET` 必填与长度门槛、`APP_ENV=production` 拒绝 SQLite/缺 Redis、`app/` 无默认密钥字面量三条用例；DB `revoke_reason=logout`、jti 在黑名单 | `reports/ac1-logout.log` |
 | AC2 强制下线后全部 refresh 401 | `tests/test_ac2_force_logout.py` | 3 个 session → 管理端 force-logout → 3 个 refresh 全部 401 `SESSION_REVOKED`；DB 3 条 `force_logout`、`token_version=2` | `reports/ac2-force-logout.log` |
-| AC3 角色变更后旧 access 拒绝、refresh 换新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH` → refresh 200 → 新 token `roles=["admin"]`、`rv=2`、`tv=2` → `/api/iam/me` 200；用户 `token_version` 1→2、session 未吊销；`test_refresh_version_matrix` 覆盖角色变更后旧 refresh 200、强制下线/改密后 401 | `reports/ac3-role-change.log` |
+| AC3 角色变更后旧 access/refresh 均拒绝、重新登录拿新角色 | `tests/test_ac3_role_change.py` | 旧 access 401 `ROLE_VERSION_MISMATCH`；旧 refresh 401 `TOKEN_VERSION_MISMATCH`；重新登录后 claims `roles=["admin"]`、`rv=2`、`tv=2`，`/api/iam/me` 200；用户 `token_version`/`role_version` 1→2、session 未吊销；`test_refresh_version_matrix` 覆盖无版本变更 refresh 200、角色变更后旧 refresh 401、强制下线/改密后 refresh 401 | `reports/ac3-role-change.log` |
 | AC4 会话列表 IP 只显示前三段 | `tests/test_ac4_ip_masking.py` | `10.20.30.5 → 10.20.30.x`；`2001:db8:abcd:1234:... → 2001:db8:abcd::x`；响应中不含第四段原值；关闭信任后伪造的 `X-Forwarded-For` 不落库 | `reports/ac4-ip-masking.log` |
 | 附加：过期与吊销错误码区分 | `tests/test_ac5_expiry.py` | 过期 access → 401 `TOKEN_EXPIRED`；已吊销 → 401 `SESSION_REVOKED` | `reports/ac5-token-expiry.log` |
 | 返修项 2：自动触发点 | `tests/test_ac6_auto_triggers.py` | 自助改密/TOTP 关闭/TOTP 重置/锁定/停用后，该员工全部 session 落 `revoked_at` 与对应 `reason_code`、`token_version=2`、旧 access/refresh 401 | `reports/ac6-auto-triggers.log` |
@@ -130,12 +131,16 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 
 `summary.json` 中每个 AC 另有一条 `{"case": "ac_result", "passed": true, "exit_code": 0, ...}` 汇总行。
 
+## 离线自检
+
+`python scripts/selfcheck.py` 只用标准库 + FastAPI TestClient + 内存 SQLite，脚本内 setdefault `JWT_SECRET`，不需要 PostgreSQL、Redis 或预置环境；串起 AC1–AC6 核心链路并打印可 grep 的 CASE 行，末行固定为 `SELFCHECK_OK` / `SELFCHECK_EXIT=0`。
+
 ## 设计要点
 
-- access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 只含 `sub/sid/jti/typ=refresh`。
+- access token 载荷：`sub`、`sid`、`jti`、`typ=access`、`roles`、`rv`（role_version）、`tv`（token_version）、`iat`、`exp`、`iss`。refresh token 载荷：`sub`、`sid`、`jti`、`typ=refresh`、`roles`、`rv`、`tv`。
 - 登出同时做两件事：session 置为 revoked（DB 为准）与 jti 黑名单（覆盖“同一 session 旧 token”场景）；`get_auth` 两道都查。
 - session 状态在 Redis 缓存 60 秒；所有吊销路径写缓存为 revoked，因此本进程内立即生效，多实例部署时最迟 60 秒收敛，满足“吊销后 60 秒内全部失效”。
-- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（两种错误码对客户端的可观察结果一致：401，且需重新签发 access）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。refresh 刻意不校验 `rv`/`tv`：吊销类操作先命中 `revoked_at`，角色变更后则从 DB 当前用户现取版本与角色签发新 access。
+- 角色变更同时递增 `role_version` 与 `token_version`：`get_auth` 先比 `rv` 再比 `tv`，因此旧 access 稳定返回 `ROLE_VERSION_MISMATCH`（两种错误码对客户端的可观察结果一致：401，且需重新签发 access）；单独把 `token_version` 拨高时会以 `TOKEN_VERSION_MISMATCH` 拒绝（AC3 的 `token_version_gate` 用例）。refresh 同样校验 `rv`/`tv`（`app/routers/auth.py:121-124`）：版本不一致返回 401，角色变更后旧 refresh 返回 `TOKEN_VERSION_MISMATCH`，必须重新登录。
 - IP 脱敏只发生在输出层，数据库保留原始 IP 供审计；脱敏函数在 `app/services/ipmask.py`。
 
 ### 两个版本号与订单字段的对应关系
@@ -145,9 +150,9 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 | `users.token_version` | 访问令牌版本（订单点名字段） | 角色授予/撤销、强制下线、改密/重置密码、TOTP 关闭/重置、锁定/停用 | 订单中的 `token_version`；角色变更按原文递增 |
 | `users.role_version` | 角色快照版本（内部实现用） | 仅角色授予/撤销 | 不是订单字段；让旧 access 携带的 `rv` 立即不匹配，对外错误码固定为 `ROLE_VERSION_MISMATCH` |
 
-`get_auth` 先比较 `rv` 再比较 `tv`。因为角色变更时两个版本号同时递增，旧 access 会稳定返回 `ROLE_VERSION_MISMATCH`；即使只拨高 `token_version`，校验也会以 `TOKEN_VERSION_MISMATCH` 拒绝。两者对客户端的可观察结果一致：旧 access 401、refresh 换发新角色、session 不吊销。
+`get_auth` 先比较 `rv` 再比较 `tv`。因为角色变更时两个版本号同时递增，旧 access 会稳定返回 `ROLE_VERSION_MISMATCH`；即使只拨高 `token_version`，校验也会以 `TOKEN_VERSION_MISMATCH` 拒绝。旧 access 一律 401；session 不吊销，但旧 refresh 也因版本不一致 401，需重新登录换新角色。
 
-`role_version` 是内部角色快照版本，不是订单字段；`token_version` 是订单点名字段。两者同时 +1 时外部可观察结果一致；refresh 不校验两者，版本陈旧统一由 access 中间件拦截。
+`role_version` 是内部角色快照版本，不是订单字段；`token_version` 是订单点名字段。两者同时 +1 时外部可观察结果一致；refresh 同时校验两者，版本陈旧返回 `TOKEN_VERSION_MISMATCH`/`ROLE_VERSION_MISMATCH`，不再静默换发。
 
 ### 自动触发钩子（返修项 2）
 
@@ -171,6 +176,7 @@ CASE {"ac": "AC2", "case": "admin_force_logout", "body": {"revoked_sessions": 3,
 - TOTP 密钥与校验逻辑不在本单范围：`POST /api/iam/me/totp/disable` 与 `/me/totp/reset` 表示“关闭/重置已完成”事件并调用 `on_totp_disabled` / `on_totp_reset`；接入真实身份模块后由它完成校验并调用同一钩子。锁定/停用会置 `is_active=false` 并吊销全部会话。全部钩子见 `app/services/session_events.py`。
 - access token 轮换与 refresh 轮换采用简单策略，未实现令牌家族检测与重放告警。
 - 发送邮件、审计外送、限流不在本单范围。
+- 订单原文期望角色变更后 refresh 直接换发新角色、无需重新登录；安全评审指出 refresh 不校验版本会让旧 refresh 在角色变更后仍可用。本实现选择在 refresh 校验 `rv`/`tv`：角色变更后旧 refresh 401，需重新登录后拿新角色。这是与订单字面语义的已知差异，AC3 机器行已明示 `refresh_status=401` 与 `source=relogin`。
 
 ## 虚构样例账号
 

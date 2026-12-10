@@ -5,7 +5,7 @@ from app.security import decode_token
 from helpers import ADMIN_EMAIL, DEMO_SECRET, STAFF_EMAIL, auth, login, record
 
 
-def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, seeded, db):
+def test_role_change_invalidates_old_access_and_refresh_requires_relogin(client, seeded, db):
     staff_id = seeded["staff_id"]
     staff = login(client, STAFF_EMAIL, ip="10.20.30.5", ua="AC3-Device")
     assert staff.status_code == 200, staff.text
@@ -41,36 +41,38 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
     assert stale.status_code == 401
     assert stale_body["code"] == "ROLE_VERSION_MISMATCH"
 
-    refreshed = client.post(
+    stale_refresh = client.post(
         "/api/iam/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
     )
-    record("AC3", "refresh_without_login", status=refreshed.status_code)
-    assert refreshed.status_code == 200, refreshed.text
-    new_tokens = refreshed.json()
+    record(
+        "AC3",
+        "refresh_after_role_change",
+        status=stale_refresh.status_code,
+        code=stale_refresh.json().get("code"),
+    )
+    assert stale_refresh.status_code == 401
+    assert stale_refresh.json()["code"] == "TOKEN_VERSION_MISMATCH"
+
+    relogin = login(client, STAFF_EMAIL, ip="10.20.30.6", ua="AC3-Device-Relogin")
+    record("AC3", "relogin_after_role_change", status=relogin.status_code)
+    assert relogin.status_code == 200, relogin.text
+    new_tokens = relogin.json()
     claims = decode_token(new_tokens["access_token"], "access")
     record(
         "AC3",
         "new_access_claims",
         roles=claims["roles"],
         role_version=claims["rv"],
-        session_id=claims["sid"],
+        token_version=claims["tv"],
     )
     assert claims["roles"] == ["admin"]
     assert claims["rv"] == 2
-    assert claims["sid"] == tokens["session_id"]
-    record(
-        "AC3",
-        "refreshed_token_versions",
-        status=refreshed.status_code,
-        role_version=claims["rv"],
-        token_version=claims["tv"],
-    )
     assert claims["tv"] == 2
 
     me_after = client.get("/api/iam/me", headers=auth(new_tokens["access_token"]))
     record(
         "AC3",
-        "me_after_refresh",
+        "me_after_relogin",
         status=me_after.status_code,
         roles=me_after.json().get("roles"),
     )
@@ -96,7 +98,7 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
         "AC3",
         "session_still_active",
         revoked_at=str(session.revoked_at),
-        login_calls_after_change=0,
+        login_calls_after_change=1,
     )
     assert session.revoked_at is None
 
@@ -116,11 +118,25 @@ def test_role_change_invalidates_old_access_and_refresh_gets_new_role(client, se
     db.commit()
 
 
-def test_refresh_version_matrix(client, seeded):
+def test_refresh_version_matrix(client, seeded, db):
     staff_id = seeded["staff_id"]
     staff = login(client, STAFF_EMAIL, ip="10.20.30.21", ua="AC3-Matrix-Staff")
     assert staff.status_code == 200, staff.text
-    old_refresh = staff.json()["refresh_token"]
+
+    positive = client.post(
+        "/api/iam/auth/refresh", json={"refresh_token": staff.json()["refresh_token"]}
+    )
+    positive_claims = decode_token(positive.json()["access_token"], "access")
+    record(
+        "AC3",
+        "refresh_without_version_change",
+        status=positive.status_code,
+        token_version=positive_claims["tv"],
+    )
+    assert positive.status_code == 200, positive.text
+    assert positive_claims["tv"] == 1
+    old_access = positive.json()["access_token"]
+    old_refresh = positive.json()["refresh_token"]
 
     admin = login(client, ADMIN_EMAIL, ip="10.20.30.22", ua="AC3-Matrix-Admin")
     assert admin.status_code == 200, admin.text
@@ -133,22 +149,38 @@ def test_refresh_version_matrix(client, seeded):
     )
     assert changed.status_code == 200, changed.text
 
-    refreshed = client.post(
+    old = client.get("/api/iam/me", headers=auth(old_access))
+    assert old.status_code == 401
+    blocked = client.post(
         "/api/iam/auth/refresh", json={"refresh_token": old_refresh}
     )
-    assert refreshed.status_code == 200, refreshed.text
-    claims = decode_token(refreshed.json()["access_token"], "access")
     record(
         "AC3",
         "refresh_matrix_role_change",
-        status=refreshed.status_code,
-        roles=claims["roles"],
-        role_version=claims["rv"],
-        token_version=claims["tv"],
+        status=blocked.status_code,
+        code=blocked.json().get("code"),
+        old_access=old.status_code,
     )
-    assert claims["roles"] == ["admin"]
-    assert claims["rv"] == 2
-    assert claims["tv"] == 2
+    assert blocked.status_code == 401
+    assert blocked.json()["code"] == "TOKEN_VERSION_MISMATCH"
+
+    relogin = login(client, STAFF_EMAIL, ip="10.20.30.24", ua="AC3-Matrix-Relogin")
+    assert relogin.status_code == 200, relogin.text
+    relogin_claims = decode_token(relogin.json()["access_token"], "access")
+    db.expire_all()
+    db_tv = int(db.get(User, staff_id).token_version)
+    record(
+        "AC3",
+        "refresh_token_version_matches_db",
+        db_tv=db_tv,
+        old_access=old.status_code,
+        refresh_status=blocked.status_code,
+        refreshed_tv=int(relogin_claims["tv"]),
+        source="relogin",
+    )
+    assert db_tv == 2
+    assert old.status_code == 401
+    assert int(relogin_claims["tv"]) == 2
 
     forced = client.post(
         f"/api/iam/users/{staff_id}/force-logout", headers=auth(admin_token)
@@ -156,7 +188,7 @@ def test_refresh_version_matrix(client, seeded):
     assert forced.status_code == 200, forced.text
     after_force = client.post(
         "/api/iam/auth/refresh",
-        json={"refresh_token": refreshed.json()["refresh_token"]},
+        json={"refresh_token": relogin.json()["refresh_token"]},
     )
     record(
         "AC3",
